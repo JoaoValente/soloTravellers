@@ -12,12 +12,12 @@ A comprehensive platform for solo travelers to plan trips, connect with others, 
 - **Booking Integration**: Hotels (Booking.com), restaurants (TheFork), and activities
 - **Profile Management**: User profiles with interests and travel history
 
-### Backend (Go Microservices)
+### Backend (Go Microservices + Python AI)
 - **Gateway Service**: API gateway with routing and authentication
 - **User Service**: User management and profiles
 - **Trip Service**: Trip planning and management
 - **Booking Service**: Integration with booking platforms
-- **AI Service**: ChatGPT integration for travel assistance
+- **AI Service**: Flask-based AI service with OpenAI integration for travel assistance
 - **RabbitMQ Service**: Message queue management and monitoring
 
 ### Infrastructure
@@ -60,10 +60,12 @@ A comprehensive platform for solo travelers to plan trips, connect with others, 
 - **Leaflet**: Alternative mapping solution
 
 ### Backend
-- **Go 1.24**: High-performance backend language
-- **Gin**: HTTP web framework
-- **MongoDB Driver**: Database connectivity
-- **RabbitMQ**: Message broker
+- **Go 1.24**: High-performance backend language for microservices
+- **Python 3.11**: AI service implementation with Flask
+- **Gin**: HTTP web framework for Go services
+- **Flask**: Python web framework for AI service
+- **MongoDB Driver**: Database connectivity (Go and Python)
+- **RabbitMQ**: Message broker (Go and Python clients)
 - **JWT**: Authentication and authorization
 - **Docker**: Containerization
 

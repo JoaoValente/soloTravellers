@@ -1,32 +1,39 @@
-# Build stage
-FROM golang:1.24.3-alpine AS builder
+# Use Python 3.11 slim image
+FROM python:3.11-slim
 
+# Set working directory
 WORKDIR /app
 
-# Copy go mod files
-COPY go.mod go.sum ./
+# Set environment variables
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
 
-# Download dependencies
-RUN go mod download
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copy source code
-COPY . .
+# Copy requirements first (for better caching)
+COPY requirements.txt .
 
-# Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main ./cmd/main.go
+# Install Python dependencies
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Final stage
-FROM alpine:latest
+# Copy application code
+COPY app/ ./app/
 
-RUN apk --no-cache add ca-certificates
+# Create a non-root user
+RUN adduser --disabled-password --gecos '' appuser && \
+    chown -R appuser:appuser /app
 
-WORKDIR /root/
+USER appuser
 
-# Copy the binary from builder stage
-COPY --from=builder /app/main .
-
-# Expose port
+# Expose the port
 EXPOSE 8084
 
-# Run the binary
-CMD ["./main"]
+# Health check
+HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
+    CMD python -c "import requests; requests.get('http://localhost:8084/health')" || exit 1
+
+# Command to run the application
+CMD ["gunicorn", "--bind", "0.0.0.0:8084", "--workers", "2", "--timeout", "120", "app.main:app"]

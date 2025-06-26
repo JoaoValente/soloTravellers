@@ -90,8 +90,8 @@ services:
 
   ai-service:
     build:
-      context: ./backend
-      dockerfile: ./microservices/ai-service/docker/Dockerfile
+      context: ./backend/microservices/ai-service
+      dockerfile: docker/Dockerfile
     ports:
       - "${AI_SERVICE_PORT:-8084}:8084"
     environment:
