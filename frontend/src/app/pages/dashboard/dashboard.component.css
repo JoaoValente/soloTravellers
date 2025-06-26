@@ -1,0 +1,29 @@
+.trip-card {
+  transition: all 0.3s ease;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.trip-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.recommendation-card {
+  transition: all 0.3s ease;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.recommendation-card:hover {
+  transform: translateY(-3px);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.modal-content {
+  backdrop-filter: blur(10px);
+}
+
+.card-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}

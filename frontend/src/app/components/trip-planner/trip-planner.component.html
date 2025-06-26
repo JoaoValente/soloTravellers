@@ -1,0 +1,232 @@
+<div class="container-fluid h-100">
+  <div class="row h-100">
+    <!-- Left Panel -->
+    <div class="col-lg-4 border-end bg-light p-0">
+      <div class="p-4">
+        <h4 class="fw-bold mb-4">
+          <i class="fas fa-map-marked-alt me-2 text-primary"></i>Trip Planner
+        </h4>
+        
+        <!-- Trip Mode Selection -->
+        <div class="card border-0 glass-effect mb-4">
+          <div class="card-body">
+            <h6 class="fw-bold mb-3">Planning Mode</h6>
+            <div class="btn-group w-100" role="group">
+              <input type="radio" class="btn-check" name="planningMode" id="automatic" checked>
+              <label class="btn btn-outline-primary" for="automatic">
+                <i class="fas fa-magic me-1"></i>Auto
+              </label>
+              <input type="radio" class="btn-check" name="planningMode" id="manual">
+              <label class="btn btn-outline-primary" for="manual">
+                <i class="fas fa-hand-paper me-1"></i>Manual
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Trip Details -->
+        <div class="card border-0 glass-effect mb-4">
+          <div class="card-body">
+            <h6 class="fw-bold mb-3">Trip Details</h6>
+            <div class="mb-3">
+              <label class="form-label">Destination</label>
+              <input type="text" class="form-control" placeholder="Enter city name" id="destinationInput">
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-6">
+                <label class="form-label">Days</label>
+                <select class="form-select" id="daysSelect">
+                  <option value="3">3 days</option>
+                  <option value="5">5 days</option>
+                  <option value="7" selected>7 days</option>
+                  <option value="10">10 days</option>
+                </select>
+              </div>
+              <div class="col-6">
+                <label class="form-label">Budget</label>
+                <select class="form-select">
+                  <option>Budget</option>
+                  <option>Mid-range</option>
+                  <option>Luxury</option>
+                </select>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Interests</label>
+              <div class="d-flex flex-wrap gap-2">
+                <span class="badge bg-primary">Culture</span>
+                <span class="badge bg-success">Food</span>
+                <span class="badge bg-warning">Adventure</span>
+                <span class="badge bg-info">Nightlife</span>
+              </div>
+            </div>
+            <button class="btn btn-primary-custom w-100" (click)="generateItinerary()">
+              <i class="fas fa-magic me-2"></i>Generate Itinerary
+            </button>
+          </div>
+        </div>
+
+        <!-- Itinerary List -->
+        <div class="card border-0 glass-effect">
+          <div class="card-header bg-transparent border-0 d-flex justify-content-between align-items-center">
+            <h6 class="mb-0 fw-bold">Your Itinerary</h6>
+            <button class="btn btn-sm btn-outline-primary">
+              <i class="fas fa-save me-1"></i>Save
+            </button>
+          </div>
+          <div class="card-body p-0">
+            <div class="list-group list-group-flush">
+              <!-- Day 1 -->
+              <div class="list-group-item border-0">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div class="flex-grow-1">
+                    <h6 class="mb-1 fw-bold text-primary">Day 1</h6>
+                    <div class="small">
+                      <div class="mb-2">
+                        <i class="fas fa-clock me-1"></i>9:00 AM - Eiffel Tower
+                        <button class="btn btn-sm btn-outline-success ms-2">
+                          <i class="fas fa-bed"></i>
+                        </button>
+                      </div>
+                      <div class="mb-2">
+                        <i class="fas fa-clock me-1"></i>2:00 PM - Louvre Museum
+                        <button class="btn btn-sm btn-outline-warning ms-2">
+                          <i class="fas fa-utensils"></i>
+                        </button>
+                      </div>
+                      <div class="mb-2">
+                        <i class="fas fa-clock me-1"></i>7:00 PM - Seine River Cruise
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Day 2 -->
+              <div class="list-group-item border-0">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div class="flex-grow-1">
+                    <h6 class="mb-1 fw-bold text-primary">Day 2</h6>
+                    <div class="small">
+                      <div class="mb-2">
+                        <i class="fas fa-clock me-1"></i>10:00 AM - Notre-Dame Cathedral
+                      </div>
+                      <div class="mb-2">
+                        <i class="fas fa-clock me-1"></i>1:00 PM - Latin Quarter
+                        <button class="btn btn-sm btn-outline-warning ms-2">
+                          <i class="fas fa-utensils"></i>
+                        </button>
+                      </div>
+                      <div class="mb-2">
+                        <i class="fas fa-clock me-1"></i>4:00 PM - Montmartre
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Panel - Map -->
+    <div class="col-lg-8 p-0">
+      <div class="map-container h-100 position-relative">
+        <!-- Map placeholder -->
+        <div class="h-100 bg-light d-flex align-items-center justify-content-center">
+          <div class="text-center">
+            <i class="fas fa-map fa-3x text-muted mb-3"></i>
+            <h5 class="text-muted">Interactive Map</h5>
+            <p class="text-muted">Google Maps integration will be displayed here</p>
+            <button class="btn btn-primary" (click)="initializeMap()">
+              <i class="fas fa-map-marker-alt me-2"></i>Show on Map
+            </button>
+          </div>
+        </div>
+        
+        <!-- Map Controls -->
+        <div class="position-absolute top-0 end-0 m-3">
+          <div class="btn-group-vertical" role="group">
+            <button class="btn btn-light btn-sm" title="Zoom In">
+              <i class="fas fa-plus"></i>
+            </button>
+            <button class="btn btn-light btn-sm" title="Zoom Out">
+              <i class="fas fa-minus"></i>
+            </button>
+            <button class="btn btn-light btn-sm" title="My Location">
+              <i class="fas fa-crosshairs"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Distance Information -->
+        <div class="position-absolute bottom-0 start-0 m-3">
+          <div class="card border-0 glass-effect">
+            <div class="card-body p-3">
+              <h6 class="mb-2 fw-bold">
+                <i class="fas fa-route me-2 text-primary"></i>Route Info
+              </h6>
+              <div class="small">
+                <div class="mb-1">
+                  <i class="fas fa-walking me-1"></i>Total Walking: 5.2 km
+                </div>
+                <div class="mb-1">
+                  <i class="fas fa-car me-1"></i>Driving Time: 45 min
+                </div>
+                <div>
+                  <i class="fas fa-subway me-1"></i>Public Transport: Available
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- AI Chat Assistant -->
+<div class="position-fixed bottom-0 end-0 m-4">
+  <button class="btn btn-primary-custom rounded-circle p-3 shadow-lg" 
+          data-bs-toggle="modal" data-bs-target="#aiChatModal"
+          title="AI Travel Assistant">
+    <i class="fas fa-robot fa-lg"></i>
+  </button>
+</div>
+
+<!-- AI Chat Modal -->
+<div class="modal fade" id="aiChatModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content glass-effect border-0">
+      <div class="modal-header border-0">
+        <h5 class="modal-title fw-bold">
+          <i class="fas fa-robot me-2 text-primary"></i>AI Travel Assistant
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" style="height: 400px;">
+        <div class="chat-container h-100 d-flex flex-column">
+          <div class="chat-messages flex-grow-1 overflow-auto mb-3">
+            <div class="message bot-message mb-3">
+              <div class="d-flex">
+                <i class="fas fa-robot text-primary me-2 mt-1"></i>
+                <div class="message-content glass-effect p-3 rounded">
+                  Hi! I'm your AI travel assistant. I can help you discover amazing places, restaurants, and activities in any city. What would you like to know?
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="chat-input">
+            <div class="input-group">
+              <input type="text" class="form-control" placeholder="Ask about places, restaurants, or activities...">
+              <button class="btn btn-primary-custom" type="button">
+                <i class="fas fa-paper-plane"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

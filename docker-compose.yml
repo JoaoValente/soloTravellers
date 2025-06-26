@@ -1,0 +1,181 @@
+version: '3.8'
+
+services:
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    environment:
+      - API_URL=http://localhost:${GATEWAY_PORT:-8080}
+    depends_on:
+      - gateway-service
+    networks:
+      - solo-travellers-network
+
+  # Backend Services
+  gateway-service:
+    build:
+      context: ./backend
+      dockerfile: ./microservices/gateway-service/docker/Dockerfile
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    environment:
+      - PORT=8080
+      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - JWT_SECRET=${JWT_SECRET:-default_jwt_secret}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
+      - GIN_MODE=${GIN_MODE:-debug}
+    depends_on:
+      - rabbitmq
+      - mongodb
+    networks:
+      - solo-travellers-network
+
+  user-service:
+    build:
+      context: ./backend
+      dockerfile: ./microservices/user-service/docker/Dockerfile
+    ports:
+      - "${USER_SERVICE_PORT:-8081}:8081"
+    environment:
+      - PORT=${USER_SERVICE_PORT:-8081}
+      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - GIN_MODE=${GIN_MODE:-debug}
+    depends_on:
+      - rabbitmq
+      - mongodb
+    networks:
+      - solo-travellers-network
+
+  trip-service:
+    build:
+      context: ./backend
+      dockerfile: ./microservices/trip-service/docker/Dockerfile
+    ports:
+      - "${TRIP_SERVICE_PORT:-8082}:8082"
+    environment:
+      - PORT=${TRIP_SERVICE_PORT:-8082}
+      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - GIN_MODE=${GIN_MODE:-debug}
+    depends_on:
+      - rabbitmq
+      - mongodb
+    networks:
+      - solo-travellers-network
+
+  booking-service:
+    build:
+      context: ./backend
+      dockerfile: ./microservices/booking-service/docker/Dockerfile
+    ports:
+      - "${BOOKING_SERVICE_PORT:-8083}:8083"
+    environment:
+      - PORT=${BOOKING_SERVICE_PORT:-8083}
+      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - BOOKING_COM_API_KEY=${BOOKING_COM_API_KEY}
+      - THEFORK_API_KEY=${THEFORK_API_KEY}
+      - GIN_MODE=${GIN_MODE:-debug}
+    depends_on:
+      - rabbitmq
+      - mongodb
+    networks:
+      - solo-travellers-network
+
+  ai-service:
+    build:
+      context: ./backend
+      dockerfile: ./microservices/ai-service/docker/Dockerfile
+    ports:
+      - "${AI_SERVICE_PORT:-8084}:8084"
+    environment:
+      - PORT=${AI_SERVICE_PORT:-8084}
+      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
+      - VIAMICHELIN_API_KEY=${VIAMICHELIN_API_KEY}
+      - GIN_MODE=${GIN_MODE:-debug}
+    depends_on:
+      - rabbitmq
+      - mongodb
+    networks:
+      - solo-travellers-network
+
+  rabbitmq-service:
+    build:
+      context: ./backend
+      dockerfile: ./microservices/rabbitmq-service/docker/Dockerfile
+    ports:
+      - "${RABBITMQ_SERVICE_PORT:-8085}:8085"
+    environment:
+      - PORT=${RABBITMQ_SERVICE_PORT:-8085}
+      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
+      - GIN_MODE=${GIN_MODE:-debug}
+    depends_on:
+      - rabbitmq
+    networks:
+      - solo-travellers-network
+
+  # Infrastructure Services
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - solo-travellers-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  mongodb:
+    image: mongo:7.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=${MONGODB_DATABASE:-solo_travellers}
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - solo-travellers-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # MongoDB Express for database management
+  mongo-express:
+    image: mongo-express:1.0.0-alpha
+    ports:
+      - "8086:8081"
+    environment:
+      - ME_CONFIG_MONGODB_URL=${MONGODB_URI:-mongodb://mongodb:27017/}
+      - ME_CONFIG_BASICAUTH_USERNAME=${ME_CONFIG_BASICAUTH_USERNAME:-admin}
+      - ME_CONFIG_BASICAUTH_PASSWORD=${ME_CONFIG_BASICAUTH_PASSWORD:-pass}
+    depends_on:
+      - mongodb
+    networks:
+      - solo-travellers-network
+
+volumes:
+  rabbitmq_data:
+  mongodb_data:
+
+networks:
+  solo-travellers-network:
+    driver: bridge
