@@ -2,71 +2,76 @@ package controllers
 
 import (
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"solo-travellers-backend/microservices/booking-service/api/models"
+	"solo-travellers-backend/microservices/booking-service/api/services"
 	"solo-travellers-backend/shared/rabbitmq"
 )
 
 type BookingController struct {
-	rabbitClient *rabbitmq.RabbitMQClient
+	bookingService *services.BookingService
+	rabbitClient   *rabbitmq.RabbitMQClient
 }
 
-func NewBookingController(rabbitClient *rabbitmq.RabbitMQClient) *BookingController {
+func NewBookingController(bookingService *services.BookingService, rabbitClient *rabbitmq.RabbitMQClient) *BookingController {
 	return &BookingController{
-		rabbitClient: rabbitClient,
+		bookingService: bookingService,
+		rabbitClient:   rabbitClient,
 	}
 }
 
 func (bc *BookingController) BookHotel(c *gin.Context) {
-	var hotelRequest models.HotelBookingRequest
-	if err := c.ShouldBindJSON(&hotelRequest); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
 	userID := c.GetHeader("X-User-ID")
 	if userID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
 		return
 	}
 
-	// TODO: Implement hotel booking logic
-	// - Validate booking details
-	// - Call Booking.com API
-	// - Save booking to MongoDB
-	// - Return confirmation
+	var req models.HotelBookingRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Create hotel booking using service
+	booking, err := bc.bookingService.CreateHotelBooking(userID, req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message":             "Hotel booking initiated",
-		"booking_id":          "temp_booking_id", // Replace with actual booking ID
-		"confirmation_number": "temp_confirmation", // Replace with actual confirmation
+		"message": "Hotel booking created successfully",
+		"booking": booking,
 	})
 }
 
 func (bc *BookingController) BookRestaurant(c *gin.Context) {
-	var restaurantRequest models.RestaurantBookingRequest
-	if err := c.ShouldBindJSON(&restaurantRequest); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
 	userID := c.GetHeader("X-User-ID")
 	if userID == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
 		return
 	}
 
-	// TODO: Implement restaurant booking logic
-	// - Validate booking details
-	// - Call TheFork API
-	// - Save booking to MongoDB
-	// - Return confirmation
+	var req models.RestaurantBookingRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Create restaurant booking using service
+	booking, err := bc.bookingService.CreateRestaurantBooking(userID, req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message":             "Restaurant booking initiated",
-		"booking_id":          "temp_booking_id", // Replace with actual booking ID
-		"confirmation_number": "temp_confirmation", // Replace with actual confirmation
+		"message": "Restaurant booking created successfully",
+		"booking": booking,
 	})
 }
 
@@ -77,13 +82,25 @@ func (bc *BookingController) GetBookings(c *gin.Context) {
 		return
 	}
 
-	// TODO: Implement get bookings logic
-	// - Query MongoDB for user bookings
-	// - Return booking list
+	// Get query parameters
+	bookingType := c.Query("type")
+	status := c.Query("status")
+	limitStr := c.DefaultQuery("limit", "10")
+	offsetStr := c.DefaultQuery("offset", "0")
+
+	limit, _ := strconv.Atoi(limitStr)
+	offset, _ := strconv.Atoi(offsetStr)
+
+	// Get bookings using service
+	bookings, err := bc.bookingService.GetUserBookings(userID, bookingType, status, limit, offset)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":  "Bookings retrieved successfully",
-		"bookings": []models.Booking{}, // Replace with actual bookings
+		"bookings": bookings,
 	})
 }
 
@@ -96,14 +113,22 @@ func (bc *BookingController) GetBooking(c *gin.Context) {
 		return
 	}
 
-	// TODO: Implement get single booking logic
-	// - Query MongoDB for specific booking
-	// - Verify ownership
-	// - Return booking details
+	// Get booking using service
+	booking, err := bc.bookingService.GetBookingByID(bookingID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Verify ownership
+	if booking.UserID.Hex() != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Unauthorized to access this booking"})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":    "Booking retrieved successfully",
-		"booking_id": bookingID,
+		"message": "Booking retrieved successfully",
+		"booking": booking,
 	})
 }
 
@@ -116,15 +141,16 @@ func (bc *BookingController) CancelBooking(c *gin.Context) {
 		return
 	}
 
-	// TODO: Implement booking cancellation logic
-	// - Verify ownership
-	// - Call provider cancellation API
-	// - Update booking status in MongoDB
-	// - Return cancellation confirmation
+	// Cancel booking using service
+	booking, err := bc.bookingService.CancelBooking(bookingID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":    "Booking cancellation initiated",
-		"booking_id": bookingID,
+		"message": "Booking cancelled successfully",
+		"booking": booking,
 	})
 }
 
@@ -135,6 +161,7 @@ func (bc *BookingController) SearchHotels(c *gin.Context) {
 		CheckIn  string `json:"check_in" binding:"required"`
 		CheckOut string `json:"check_out" binding:"required"`
 		Guests   int    `json:"guests" binding:"required,min=1"`
+		Rooms    int    `json:"rooms" binding:"required,min=1"`
 		Budget   string `json:"budget"`
 	}
 
@@ -143,14 +170,29 @@ func (bc *BookingController) SearchHotels(c *gin.Context) {
 		return
 	}
 
-	// TODO: Implement hotel search logic
-	// - Call Booking.com API
-	// - Filter results by criteria
-	// - Return hotel list
+	// Parse dates
+	checkIn, err := time.Parse("2006-01-02", searchQuery.CheckIn)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid check-in date format"})
+		return
+	}
+
+	checkOut, err := time.Parse("2006-01-02", searchQuery.CheckOut)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid check-out date format"})
+		return
+	}
+
+	// Search hotels using service
+	hotels, err := bc.bookingService.SearchHotels(searchQuery.City, checkIn, checkOut, searchQuery.Rooms, searchQuery.Guests)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Hotel search completed",
-		"hotels":  []models.Hotel{}, // Replace with actual hotels
+		"hotels":  hotels,
 	})
 }
 
@@ -168,13 +210,87 @@ func (bc *BookingController) SearchRestaurants(c *gin.Context) {
 		return
 	}
 
-	// TODO: Implement restaurant search logic
-	// - Call TheFork API
-	// - Filter results by criteria
-	// - Return restaurant list
+	// Parse date and time
+	reservationDateTime, err := time.Parse("2006-01-02T15:04", searchQuery.Date+"T"+searchQuery.Time)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid date or time format"})
+		return
+	}
+
+	// Search restaurants using service
+	restaurants, err := bc.bookingService.SearchRestaurants(searchQuery.City, reservationDateTime, searchQuery.Guests)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":     "Restaurant search completed",
-		"restaurants": []models.Restaurant{}, // Replace with actual restaurants
+		"restaurants": restaurants,
+	})
+}
+
+// Additional methods for booking management
+func (bc *BookingController) GetTripBookings(c *gin.Context) {
+	tripID := c.Param("tripId")
+	userID := c.GetHeader("X-User-ID")
+	
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return
+	}
+
+	// Get trip bookings using service
+	bookings, err := bc.bookingService.GetTripBookings(tripID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":  "Trip bookings retrieved successfully",
+		"bookings": bookings,
+	})
+}
+
+func (bc *BookingController) ConfirmBooking(c *gin.Context) {
+	bookingID := c.Param("id")
+	userID := c.GetHeader("X-User-ID")
+	
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return
+	}
+
+	// Confirm booking using service
+	booking, err := bc.bookingService.ConfirmBooking(bookingID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Booking confirmed successfully",
+		"booking": booking,
+	})
+}
+
+func (bc *BookingController) GetBookingStats(c *gin.Context) {
+	userID := c.GetHeader("X-User-ID")
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return
+	}
+
+	// Get booking statistics using service
+	stats, err := bc.bookingService.GetBookingStats(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Booking statistics retrieved successfully",
+		"stats":   stats,
 	})
 }

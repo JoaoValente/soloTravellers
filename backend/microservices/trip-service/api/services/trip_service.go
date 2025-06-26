@@ -1,0 +1,425 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+
+	"solo-travellers-backend/microservices/trip-service/api/models"
+	"solo-travellers-backend/shared/mongodb"
+)
+
+type TripService struct {
+	db         *mongodb.MongoDBClient
+	collection *mongo.Collection
+}
+
+func NewTripService(db *mongodb.MongoDBClient) *TripService {
+	return &TripService{
+		db:         db,
+		collection: db.GetCollection("trips"),
+	}
+}
+
+// CreateTrip creates a new trip
+func (s *TripService) CreateTrip(userID string, req models.CreateTripRequest) (*models.Trip, error) {
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, errors.New("invalid user ID")
+	}
+
+	// Parse dates
+	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	if err != nil {
+		return nil, errors.New("invalid start date format")
+	}
+
+	endDate, err := time.Parse("2006-01-02", req.EndDate)
+	if err != nil {
+		return nil, errors.New("invalid end date format")
+	}
+
+	// Validate date logic
+	if endDate.Before(startDate) {
+		return nil, errors.New("end date must be after start date")
+	}
+
+	// Default currency if not provided
+	currency := req.Currency
+	if currency == "" {
+		currency = "USD"
+	}
+
+	// Create trip
+	trip := &models.Trip{
+		ID:          primitive.NewObjectID(),
+		UserID:      userObjectID,
+		Title:       req.Title,
+		Description: req.Description,
+		Destination: req.Destination,
+		StartDate:   startDate,
+		EndDate:     endDate,
+		Budget:      req.Budget,
+		Currency:    currency,
+		Itinerary:   []models.ItineraryItem{},
+		Status:      "planning",
+		Metadata:    req.Metadata,
+		CreatedAt:   time.Now(),
+		UpdatedAt:   time.Now(),
+	}
+
+	// Insert into database
+	_, err = s.collection.InsertOne(context.TODO(), trip)
+	if err != nil {
+		return nil, errors.New("failed to create trip")
+	}
+
+	return trip, nil
+}
+
+// GetTripByID retrieves a trip by ID
+func (s *TripService) GetTripByID(tripID string) (*models.Trip, error) {
+	objectID, err := primitive.ObjectIDFromHex(tripID)
+	if err != nil {
+		return nil, errors.New("invalid trip ID")
+	}
+
+	var trip models.Trip
+	err = s.collection.FindOne(context.TODO(), bson.M{"_id": objectID}).Decode(&trip)
+	if err != nil {
+		if err == mongo.ErrNoDocuments {
+			return nil, errors.New("trip not found")
+		}
+		return nil, errors.New("failed to retrieve trip")
+	}
+
+	return &trip, nil
+}
+
+// GetUserTrips retrieves all trips for a user
+func (s *TripService) GetUserTrips(userID string, status string, limit, offset int) ([]models.Trip, error) {
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, errors.New("invalid user ID")
+	}
+
+	// Build filter
+	filter := bson.M{"user_id": userObjectID}
+	if status != "" {
+		filter["status"] = status
+	}
+
+	// Build options
+	opts := options.Find()
+	opts.SetSort(bson.D{bson.E{Key: "created_at", Value: -1}})
+	if limit > 0 {
+		opts.SetLimit(int64(limit))
+	}
+	if offset > 0 {
+		opts.SetSkip(int64(offset))
+	}
+
+	cursor, err := s.collection.Find(context.TODO(), filter, opts)
+	if err != nil {
+		return nil, errors.New("failed to retrieve trips")
+	}
+	defer cursor.Close(context.TODO())
+
+	var trips []models.Trip
+	err = cursor.All(context.TODO(), &trips)
+	if err != nil {
+		return nil, errors.New("failed to decode trips")
+	}
+
+	return trips, nil
+}
+
+// UpdateTrip updates an existing trip
+func (s *TripService) UpdateTrip(tripID string, userID string, req models.UpdateTripRequest) (*models.Trip, error) {
+	// Verify ownership
+	trip, err := s.GetTripByID(tripID)
+	if err != nil {
+		return nil, err
+	}
+
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, errors.New("invalid user ID")
+	}
+
+	if trip.UserID != userObjectID {
+		return nil, errors.New("unauthorized to update this trip")
+	}
+
+	// Build update document
+	updateDoc := bson.M{
+		"updated_at": time.Now(),
+	}
+
+	if req.Title != "" {
+		updateDoc["title"] = req.Title
+	}
+	if req.Description != "" {
+		updateDoc["description"] = req.Description
+	}
+	if req.Destination != "" {
+		updateDoc["destination"] = req.Destination
+	}
+	if req.StartDate != "" {
+		startDate, err := time.Parse("2006-01-02", req.StartDate)
+		if err != nil {
+			return nil, errors.New("invalid start date format")
+		}
+		updateDoc["start_date"] = startDate
+	}
+	if req.EndDate != "" {
+		endDate, err := time.Parse("2006-01-02", req.EndDate)
+		if err != nil {
+			return nil, errors.New("invalid end date format")
+		}
+		updateDoc["end_date"] = endDate
+	}
+	if req.Budget > 0 {
+		updateDoc["budget"] = req.Budget
+	}
+	if req.Currency != "" {
+		updateDoc["currency"] = req.Currency
+	}
+	if req.Status != "" {
+		if req.Status != "planning" && req.Status != "confirmed" && req.Status != "completed" {
+			return nil, errors.New("invalid status")
+		}
+		updateDoc["status"] = req.Status
+	}
+	if req.Metadata != nil {
+		updateDoc["metadata"] = req.Metadata
+	}
+
+	// Update trip
+	objectID, _ := primitive.ObjectIDFromHex(tripID)
+	_, err = s.collection.UpdateOne(
+		context.TODO(),
+		bson.M{"_id": objectID},
+		bson.M{"$set": updateDoc},
+	)
+	if err != nil {
+		return nil, errors.New("failed to update trip")
+	}
+
+	// Return updated trip
+	return s.GetTripByID(tripID)
+}
+
+// DeleteTrip deletes a trip
+func (s *TripService) DeleteTrip(tripID string, userID string) error {
+	// Verify ownership
+	trip, err := s.GetTripByID(tripID)
+	if err != nil {
+		return err
+	}
+
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return errors.New("invalid user ID")
+	}
+
+	if trip.UserID != userObjectID {
+		return errors.New("unauthorized to delete this trip")
+	}
+
+	// Delete trip
+	objectID, _ := primitive.ObjectIDFromHex(tripID)
+	result, err := s.collection.DeleteOne(context.TODO(), bson.M{"_id": objectID})
+	if err != nil {
+		return errors.New("failed to delete trip")
+	}
+
+	if result.DeletedCount == 0 {
+		return errors.New("trip not found")
+	}
+
+	return nil
+}
+
+// AddItineraryItem adds an item to a trip's itinerary
+func (s *TripService) AddItineraryItem(tripID string, userID string, req models.AddItineraryItemRequest) (*models.Trip, error) {
+	// Verify ownership
+	trip, err := s.GetTripByID(tripID)
+	if err != nil {
+		return nil, err
+	}
+
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, errors.New("invalid user ID")
+	}
+
+	if trip.UserID != userObjectID {
+		return nil, errors.New("unauthorized to modify this trip")
+	}
+
+	// Create itinerary item
+	item := models.ItineraryItem{
+		ID:          primitive.NewObjectID(),
+		Day:         req.Day,
+		Time:        req.Time,
+		Title:       req.Title,
+		Description: req.Description,
+		Location:    req.Location,
+		Category:    req.Category,
+		Cost:        req.Cost,
+		Duration:    req.Duration,
+		CreatedAt:   time.Now(),
+	}
+
+	// Add to itinerary
+	objectID, _ := primitive.ObjectIDFromHex(tripID)
+	_, err = s.collection.UpdateOne(
+		context.TODO(),
+		bson.M{"_id": objectID},
+		bson.M{"$push": bson.M{"itinerary": item}},
+	)
+	if err != nil {
+		return nil, errors.New("failed to add itinerary item")
+	}
+
+	// Return updated trip
+	return s.GetTripByID(tripID)
+}
+
+// RemoveItineraryItem removes an item from a trip's itinerary
+func (s *TripService) RemoveItineraryItem(tripID string, userID string, itemID string) (*models.Trip, error) {
+	// Verify ownership
+	trip, err := s.GetTripByID(tripID)
+	if err != nil {
+		return nil, err
+	}
+
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, errors.New("invalid user ID")
+	}
+
+	if trip.UserID != userObjectID {
+		return nil, errors.New("unauthorized to modify this trip")
+	}
+
+	// Remove from itinerary
+	itemObjectID, err := primitive.ObjectIDFromHex(itemID)
+	if err != nil {
+		return nil, errors.New("invalid item ID")
+	}
+
+	objectID, _ := primitive.ObjectIDFromHex(tripID)
+	_, err = s.collection.UpdateOne(
+		context.TODO(),
+		bson.M{"_id": objectID},
+		bson.M{"$pull": bson.M{"itinerary": bson.M{"_id": itemObjectID}}},
+	)
+	if err != nil {
+		return nil, errors.New("failed to remove itinerary item")
+	}
+
+	// Return updated trip
+	return s.GetTripByID(tripID)
+}
+
+// SearchTrips searches for trips by destination or title
+func (s *TripService) SearchTrips(userID string, query string, limit int) ([]models.Trip, error) {
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, errors.New("invalid user ID")
+	}
+
+	// Create search filter
+	filter := bson.M{
+		"user_id": userObjectID,
+		"$or": []bson.M{
+			{"title": bson.M{"$regex": query, "$options": "i"}},
+			{"description": bson.M{"$regex": query, "$options": "i"}},
+			{"destination": bson.M{"$regex": query, "$options": "i"}},
+		},
+	}
+
+	opts := options.Find()
+	opts.SetSort(bson.D{bson.E{Key: "created_at", Value: -1}})
+	if limit > 0 {
+		opts.SetLimit(int64(limit))
+	}
+
+	cursor, err := s.collection.Find(context.TODO(), filter, opts)
+	if err != nil {
+		return nil, errors.New("failed to search trips")
+	}
+	defer cursor.Close(context.TODO())
+
+	var trips []models.Trip
+	err = cursor.All(context.TODO(), &trips)
+	if err != nil {
+		return nil, errors.New("failed to decode search results")
+	}
+
+	return trips, nil
+}
+
+// GetTripStats returns statistics for a user's trips
+func (s *TripService) GetTripStats(userID string) (map[string]interface{}, error) {
+	userObjectID, err := primitive.ObjectIDFromHex(userID)
+	if err != nil {
+		return nil, errors.New("invalid user ID")
+	}
+
+	// Count trips by status
+	pipeline := []bson.M{
+		{"$match": bson.M{"user_id": userObjectID}},
+		{"$group": bson.M{
+			"_id":          "$status",
+			"count":        bson.M{"$sum": 1},
+			"total_budget": bson.M{"$sum": "$budget"},
+		}},
+	}
+
+	cursor, err := s.collection.Aggregate(context.TODO(), pipeline)
+	if err != nil {
+		return nil, errors.New("failed to get trip statistics")
+	}
+	defer cursor.Close(context.TODO())
+
+	var results []bson.M
+	err = cursor.All(context.TODO(), &results)
+	if err != nil {
+		return nil, errors.New("failed to decode statistics")
+	}
+
+	stats := map[string]interface{}{
+		"total_trips":     0,
+		"planning":        0,
+		"confirmed":       0,
+		"completed":       0,
+		"total_budget":    0.0,
+		"destinations":    []string{},
+	}
+
+	totalTrips := 0
+	totalBudget := 0.0
+
+	for _, result := range results {
+		status := result["_id"].(string)
+		count := int(result["count"].(int32))
+		budget := result["total_budget"].(float64)
+
+		stats[status] = count
+		totalTrips += count
+		totalBudget += budget
+	}
+
+	stats["total_trips"] = totalTrips
+	stats["total_budget"] = totalBudget
+
+	return stats, nil
+}

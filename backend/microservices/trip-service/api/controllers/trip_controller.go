@@ -2,19 +2,22 @@ package controllers
 
 import (
 	"net/http"
-	"time"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"solo-travellers-backend/microservices/trip-service/api/models"
+	"solo-travellers-backend/microservices/trip-service/api/services"
 	"solo-travellers-backend/shared/rabbitmq"
 )
 
 type TripController struct {
+	tripService  *services.TripService
 	rabbitClient *rabbitmq.RabbitMQClient
 }
 
-func NewTripController(rabbitClient *rabbitmq.RabbitMQClient) *TripController {
+func NewTripController(tripService *services.TripService, rabbitClient *rabbitmq.RabbitMQClient) *TripController {
 	return &TripController{
+		tripService:  tripService,
 		rabbitClient: rabbitClient,
 	}
 }
@@ -26,29 +29,22 @@ func (tc *TripController) CreateTrip(c *gin.Context) {
 		return
 	}
 
-	var trip models.Trip
-	if err := c.ShouldBindJSON(&trip); err != nil {
+	var req models.CreateTripRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	trip.CreatedAt = time.Now()
-	trip.UpdatedAt = time.Now()
-	trip.Status = "planning"
-
-	message := rabbitmq.Message{
-		Type:    "trip_create",
-		Payload: trip,
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create trip"})
+	// Create trip using service
+	trip, err := tc.tripService.CreateTrip(userID, req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message": "Trip creation initiated",
-		"trip_id": trip.ID,
+		"message": "Trip created successfully",
+		"trip":    trip,
 	})
 }
 
@@ -59,17 +55,25 @@ func (tc *TripController) GetTrips(c *gin.Context) {
 		return
 	}
 
-	message := rabbitmq.Message{
-		Type:    "trip_get_all",
-		Payload: map[string]string{"user_id": userID},
-	}
+	// Get query parameters
+	status := c.Query("status")
+	limitStr := c.DefaultQuery("limit", "10")
+	offsetStr := c.DefaultQuery("offset", "0")
 
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get trips"})
+	limit, _ := strconv.Atoi(limitStr)
+	offset, _ := strconv.Atoi(offsetStr)
+
+	// Get trips using service
+	trips, err := tc.tripService.GetUserTrips(userID, status, limit, offset)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Trips request sent"})
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Trips retrieved successfully",
+		"trips":   trips,
+	})
 }
 
 func (tc *TripController) GetTrip(c *gin.Context) {
@@ -81,20 +85,23 @@ func (tc *TripController) GetTrip(c *gin.Context) {
 		return
 	}
 
-	message := rabbitmq.Message{
-		Type: "trip_get",
-		Payload: map[string]string{
-			"trip_id": tripID,
-			"user_id": userID,
-		},
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get trip"})
+	// Get trip using service
+	trip, err := tc.tripService.GetTripByID(tripID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Trip request sent"})
+	// Verify ownership
+	if trip.UserID.Hex() != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Unauthorized to access this trip"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Trip retrieved successfully",
+		"trip":    trip,
+	})
 }
 
 func (tc *TripController) UpdateTrip(c *gin.Context) {
@@ -106,27 +113,23 @@ func (tc *TripController) UpdateTrip(c *gin.Context) {
 		return
 	}
 
-	var updateData map[string]interface{}
-	if err := c.ShouldBindJSON(&updateData); err != nil {
+	var req models.UpdateTripRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	updateData["trip_id"] = tripID
-	updateData["user_id"] = userID
-	updateData["updated_at"] = time.Now()
-
-	message := rabbitmq.Message{
-		Type:    "trip_update",
-		Payload: updateData,
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update trip"})
+	// Update trip using service
+	trip, err := tc.tripService.UpdateTrip(tripID, userID, req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Trip update initiated"})
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Trip updated successfully",
+		"trip":    trip,
+	})
 }
 
 func (tc *TripController) DeleteTrip(c *gin.Context) {
@@ -138,20 +141,14 @@ func (tc *TripController) DeleteTrip(c *gin.Context) {
 		return
 	}
 
-	message := rabbitmq.Message{
-		Type: "trip_delete",
-		Payload: map[string]string{
-			"trip_id": tripID,
-			"user_id": userID,
-		},
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete trip"})
+	// Delete trip using service
+	err := tc.tripService.DeleteTrip(tripID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Trip deletion initiated"})
+	c.JSON(http.StatusOK, gin.H{"message": "Trip deleted successfully"})
 }
 
 func (tc *TripController) AddItineraryItem(c *gin.Context) {
@@ -163,29 +160,23 @@ func (tc *TripController) AddItineraryItem(c *gin.Context) {
 		return
 	}
 
-	var item models.ItineraryItem
-	if err := c.ShouldBindJSON(&item); err != nil {
+	var req models.AddItineraryItemRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	payload := map[string]interface{}{
-		"trip_id": tripID,
-		"user_id": userID,
-		"item":    item,
-	}
-
-	message := rabbitmq.Message{
-		Type:    "trip_add_itinerary_item",
-		Payload: payload,
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to add itinerary item"})
+	// Add itinerary item using service
+	trip, err := tc.tripService.AddItineraryItem(tripID, userID, req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"message": "Itinerary item addition initiated"})
+	c.JSON(http.StatusCreated, gin.H{
+		"message": "Itinerary item added successfully",
+		"trip":    trip,
+	})
 }
 
 func (tc *TripController) RemoveItineraryItem(c *gin.Context) {
@@ -198,23 +189,17 @@ func (tc *TripController) RemoveItineraryItem(c *gin.Context) {
 		return
 	}
 
-	payload := map[string]string{
-		"trip_id": tripID,
-		"item_id": itemID,
-		"user_id": userID,
-	}
-
-	message := rabbitmq.Message{
-		Type:    "trip_remove_itinerary_item",
-		Payload: payload,
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove itinerary item"})
+	// Remove itinerary item using service
+	trip, err := tc.tripService.RemoveItineraryItem(tripID, userID, itemID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Itinerary item removal initiated"})
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Itinerary item removed successfully",
+		"trip":    trip,
+	})
 }
 
 func (tc *TripController) GetDestinations(c *gin.Context) {
@@ -271,4 +256,53 @@ func (tc *TripController) SearchDestinations(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Search request sent"})
+}
+
+func (tc *TripController) SearchTrips(c *gin.Context) {
+	userID := c.GetHeader("X-User-ID")
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return
+	}
+
+	query := c.Query("query")
+	if query == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Query parameter is required"})
+		return
+	}
+
+	limitStr := c.DefaultQuery("limit", "10")
+	limit, _ := strconv.Atoi(limitStr)
+
+	// Search trips using service
+	trips, err := tc.tripService.SearchTrips(userID, query, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Trip search completed",
+		"trips":   trips,
+	})
+}
+
+func (tc *TripController) GetTripStats(c *gin.Context) {
+	userID := c.GetHeader("X-User-ID")
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return
+	}
+
+	// Get trip statistics using service
+	stats, err := tc.tripService.GetTripStats(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Trip statistics retrieved successfully",
+		"stats":   stats,
+	})
 }
