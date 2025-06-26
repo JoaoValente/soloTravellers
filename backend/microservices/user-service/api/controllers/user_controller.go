@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"solo-travellers-backend/microservices/gateway-service/api/models"
+	"solo-travellers-backend/microservices/user-service/api/models"
 	"solo-travellers-backend/shared/rabbitmq"
 )
 

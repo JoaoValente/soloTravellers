@@ -1,0 +1,61 @@
+package models
+
+import (
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson/primitive"
+)
+
+// User represents a user in the system
+type User struct {
+	ID          primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	Email       string             `bson:"email" json:"email"`
+	Username    string             `bson:"username" json:"username"`
+	Password    string             `bson:"password" json:"-"`
+	FirstName   string             `bson:"first_name" json:"first_name"`
+	LastName    string             `bson:"last_name" json:"last_name"`
+	DateOfBirth time.Time          `bson:"date_of_birth" json:"date_of_birth"`
+	Country     string             `bson:"country" json:"country"`
+	Interests   []string           `bson:"interests" json:"interests"`
+	Avatar      string             `bson:"avatar" json:"avatar"`
+	CreatedAt   time.Time          `bson:"created_at" json:"created_at"`
+	UpdatedAt   time.Time          `bson:"updated_at" json:"updated_at"`
+}
+
+// UserProfile represents the public user profile
+type UserProfile struct {
+	ID        primitive.ObjectID `json:"id"`
+	Username  string             `json:"username"`
+	FirstName string             `json:"first_name"`
+	LastName  string             `json:"last_name"`
+	Country   string             `json:"country"`
+	Interests []string           `json:"interests"`
+	Avatar    string             `json:"avatar"`
+	CreatedAt time.Time          `json:"created_at"`
+}
+
+// LoginRequest represents a login request
+type LoginRequest struct {
+	Email    string `json:"email" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}
+
+// RegisterRequest represents a registration request
+type RegisterRequest struct {
+	Email       string   `json:"email" binding:"required"`
+	Username    string   `json:"username" binding:"required"`
+	Password    string   `json:"password" binding:"required"`
+	FirstName   string   `json:"first_name" binding:"required"`
+	LastName    string   `json:"last_name" binding:"required"`
+	Country     string   `json:"country"`
+	Interests   []string `json:"interests"`
+}
+
+// UpdateProfileRequest represents a profile update request
+type UpdateProfileRequest struct {
+	FirstName string   `json:"first_name"`
+	LastName  string   `json:"last_name"`
+	Country   string   `json:"country"`
+	Interests []string `json:"interests"`
+	Avatar    string   `json:"avatar"`
+}

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"solo-travellers-backend/microservices/gateway-service/api/models"
+	"solo-travellers-backend/microservices/trip-service/api/models"
 	"solo-travellers-backend/shared/rabbitmq"
 )
 
