@@ -28,8 +28,10 @@ services:
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      - rabbitmq
-      - mongodb
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
     networks:
       - solo-travellers-network
 
@@ -45,8 +47,10 @@ services:
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      - rabbitmq
-      - mongodb
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
     networks:
       - solo-travellers-network
 
@@ -62,8 +66,10 @@ services:
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      - rabbitmq
-      - mongodb
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
     networks:
       - solo-travellers-network
 
@@ -81,10 +87,14 @@ services:
       - OVERPASS_URL=http://overpass:80/api/interpreter
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      - rabbitmq
-      - mongodb
-      - opentripmap
-      - overpass
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      opentripmap:
+        condition: service_started
+      overpass:
+        condition: service_started
     networks:
       - solo-travellers-network
 
@@ -103,10 +113,14 @@ services:
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      - rabbitmq
-      - mongodb
-      - ollama
-      - openrouteservice
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+      openrouteservice:
+        condition: service_started
     networks:
       - solo-travellers-network
 
@@ -121,15 +135,12 @@ services:
       - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      - rabbitmq
+      rabbitmq:
+        condition: service_healthy
     networks:
       - solo-travellers-network
 
   # Self-hosted API Alternatives
-  
-  # OpenTripMap API Proxy - Simple proxy for OpenTripMap API
-  # Note: OpenTripMap doesn't provide an official Docker image
-  # This is a simple proxy to the public OpenTripMap API
   opentripmap:
     image: nginx:alpine
     ports:
@@ -140,9 +151,6 @@ services:
       - solo-travellers-network
     restart: unless-stopped
 
-
-
-  # Overpass API - OpenStreetMap data queries
   overpass:
     image: wiktorn/overpass-api:latest
     platform: linux/amd64
@@ -158,7 +166,6 @@ services:
       - solo-travellers-network
     restart: unless-stopped
 
-  # OpenRouteService - Routing and Directions (replaces ViaMichelin)
   openrouteservice:
     image: openrouteservice/openrouteservice:latest
     ports:
@@ -176,7 +183,6 @@ services:
       - solo-travellers-network
     restart: unless-stopped
 
-  # Ollama - Self-hosted LLM (replaces OpenAI)
   ollama:
     image: ollama/ollama:latest
     ports:
@@ -189,7 +195,6 @@ services:
       - solo-travellers-network
     restart: unless-stopped
 
-  # Ollama Web UI - Interface for managing models
   ollama-webui:
     image: ghcr.io/open-webui/open-webui:main
     ports:
@@ -204,7 +209,6 @@ services:
       - solo-travellers-network
     restart: unless-stopped
 
-  # Infrastructure Services
   rabbitmq:
     image: rabbitmq:3.12-management-alpine
     ports:
@@ -239,7 +243,6 @@ services:
       timeout: 10s
       retries: 5
 
-  # MongoDB Express for database management
   mongo-express:
     image: mongo-express:latest
     ports:
@@ -249,10 +252,10 @@ services:
       - ME_CONFIG_BASICAUTH_USERNAME=${ME_CONFIG_BASICAUTH_USERNAME:-admin}
       - ME_CONFIG_BASICAUTH_PASSWORD=${ME_CONFIG_BASICAUTH_PASSWORD:-pass}
     depends_on:
-      - mongodb
+      mongodb:
+        condition: service_healthy
     networks:
       - solo-travellers-network
-      
 
 volumes:
   rabbitmq_data:
