@@ -1,39 +1,174 @@
-<!-- Navigation -->
-<nav class="navbar navbar-expand-lg glass-effect fixed-top">
+<!-- Enhanced Navigation -->
+<nav class="navbar navbar-expand-lg fixed-top">
   <div class="container">
-    <a class="navbar-brand fw-bold gradient-text fs-3" href="#">
-      <i class="fas fa-globe-americas me-2"></i>SoloTravellers
+    <a class="navbar-brand d-flex align-items-center" href="#" style="text-decoration: none;">
+      <div class="me-2 p-2 rounded-circle bg-gradient-primary d-flex align-items-center justify-content-center" 
+           style="width: 40px; height: 40px;">
+        <i class="fas fa-globe-americas text-white"></i>
+      </div>
+      <span class="fw-bold gradient-text fs-3">SoloTravellers</span>
     </a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+    
+    <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
+            style="background: rgba(255, 255, 255, 0.1); border-radius: 8px;">
       <span class="navbar-toggler-icon"></span>
     </button>
+    
     <div class="collapse navbar-collapse" id="navbarNav">
-      <ul class="navbar-nav ms-auto">
-        <li class="nav-item">
-          <a class="nav-link" routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
+      <ul class="navbar-nav ms-auto align-items-center">
+        <li class="nav-item mx-1">
+          <a class="nav-link d-flex align-items-center" routerLink="/dashboard" routerLinkActive="active">
+            <i class="fas fa-tachometer-alt me-2"></i>
+            <span>Dashboard</span>
+          </a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link" routerLink="/trips" routerLinkActive="active">My Trips</a>
+        <li class="nav-item mx-1">
+          <a class="nav-link d-flex align-items-center" routerLink="/trips" routerLinkActive="active">
+            <i class="fas fa-map-marked-alt me-2"></i>
+            <span>My Trips</span>
+          </a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link" routerLink="/discover" routerLinkActive="active">Discover</a>
+        <li class="nav-item mx-1">
+          <a class="nav-link d-flex align-items-center" routerLink="/discover" routerLinkActive="active">
+            <i class="fas fa-compass me-2"></i>
+            <span>Discover</span>
+          </a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link" routerLink="/profile" routerLinkActive="active">Profile</a>
+        <li class="nav-item mx-1">
+          <a class="nav-link d-flex align-items-center" routerLink="/profile" routerLinkActive="active">
+            <i class="fas fa-user me-2"></i>
+            <span>Profile</span>
+          </a>
+        </li>
+        <li class="nav-item ms-3">
+          <div class="dropdown">
+            <button class="btn btn-sm glass-effect dropdown-toggle border-0 text-white d-flex align-items-center"
+                    type="button" data-bs-toggle="dropdown">
+              <img src="https://images.unsplash.com/photo-1494790108755-2616b2e3c4d2" 
+                   class="rounded-circle me-2" width="24" height="24" alt="Profile">
+              <span class="d-none d-lg-inline">Sarah</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end glass-effect border-0 mt-2">
+              <li><a class="dropdown-item" href="#"><i class="fas fa-user me-2"></i>My Profile</a></li>
+              <li><a class="dropdown-item" href="#"><i class="fas fa-cog me-2"></i>Settings</a></li>
+              <li><a class="dropdown-item" href="#"><i class="fas fa-question-circle me-2"></i>Help</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item text-danger" href="#"><i class="fas fa-sign-out-alt me-2"></i>Logout</a></li>
+            </ul>
+          </div>
         </li>
       </ul>
     </div>
   </div>
 </nav>
 
-<!-- Main Content -->
-<main class="pt-5 mt-4">
-  <router-outlet></router-outlet>
+<!-- Main Content with enhanced spacing -->
+<main class="pt-5 mt-4" style="min-height: calc(100vh - 200px);">
+  <div class="animate-fade-in-up">
+    <router-outlet></router-outlet>
+  </div>
 </main>
 
-<!-- Footer -->
-<footer class="glass-effect mt-5 py-4">
-  <div class="container text-center">
-    <p class="mb-0">&copy; 2025 SoloTravellers. Connecting adventurous souls worldwide.</p>
+<!-- Enhanced Footer -->
+<footer class="glass-effect-strong mt-5 py-5">
+  <div class="container">
+    <div class="row">
+      <div class="col-lg-4 mb-4">
+        <div class="d-flex align-items-center mb-3">
+          <div class="me-2 p-2 rounded-circle bg-gradient-primary d-flex align-items-center justify-content-center" 
+               style="width: 35px; height: 35px;">
+            <i class="fas fa-globe-americas text-white fs-6"></i>
+          </div>
+          <span class="fw-bold gradient-text fs-5">SoloTravellers</span>
+        </div>
+        <p class="text-white-50 mb-3">Connecting adventurous souls worldwide. Discover amazing places, plan incredible trips, and meet fellow travelers.</p>
+        <div class="d-flex gap-3">
+          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-facebook-f"></i></a>
+          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-twitter"></i></a>
+          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-instagram"></i></a>
+          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-youtube"></i></a>
+        </div>
+      </div>
+      <div class="col-lg-2 col-md-3 mb-4">
+        <h6 class="text-white fw-bold mb-3">Platform</h6>
+        <ul class="list-unstyled">
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Dashboard</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Trip Planner</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Discover</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Community</a></li>
+        </ul>
+      </div>
+      <div class="col-lg-2 col-md-3 mb-4">
+        <h6 class="text-white fw-bold mb-3">Support</h6>
+        <ul class="list-unstyled">
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Help Center</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Safety</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Contact</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">FAQ</a></li>
+        </ul>
+      </div>
+      <div class="col-lg-2 col-md-3 mb-4">
+        <h6 class="text-white fw-bold mb-3">Company</h6>
+        <ul class="list-unstyled">
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">About</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Careers</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Press</a></li>
+          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Blog</a></li>
+        </ul>
+      </div>
+      <div class="col-lg-2 col-md-3 mb-4">
+        <h6 class="text-white fw-bold mb-3">Privacy First</h6>
+        <div class="d-flex align-items-center mb-2">
+          <i class="fas fa-shield-alt text-success me-2"></i>
+          <small class="text-white-50">Self-hosted APIs</small>
+        </div>
+        <div class="d-flex align-items-center mb-2">
+          <i class="fas fa-lock text-success me-2"></i>
+          <small class="text-white-50">Local AI processing</small>
+        </div>
+        <div class="d-flex align-items-center mb-2">
+          <i class="fas fa-dollar-sign text-success me-2"></i>
+          <small class="text-white-50">No API costs</small>
+        </div>
+      </div>
+    </div>
+    <hr class="my-4 opacity-25">
+    <div class="row align-items-center">
+      <div class="col-md-6">
+        <p class="mb-0 text-white-50">&copy; 2025 SoloTravellers. All rights reserved.</p>
+      </div>
+      <div class="col-md-6 text-md-end">
+        <a href="#" class="text-white-50 text-decoration-none me-3 hover-lift">Privacy Policy</a>
+        <a href="#" class="text-white-50 text-decoration-none me-3 hover-lift">Terms of Service</a>
+        <a href="#" class="text-white-50 text-decoration-none hover-lift">Cookies</a>
+      </div>
+    </div>
   </div>
 </footer>
+
+<style>
+.hover-lift {
+  transition: all 0.3s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  color: white !important;
+}
+
+.dropdown-menu {
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+}
+
+.dropdown-item {
+  border-radius: 8px;
+  margin: 2px 8px;
+  transition: all 0.3s ease;
+}
+
+.dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateX(5px);
+}
+</style>

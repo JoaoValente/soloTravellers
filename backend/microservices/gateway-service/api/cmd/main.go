@@ -17,9 +17,9 @@ func main() {
 	}
 
 	// Initialize RabbitMQ client
-	rabbitMQURL := os.Getenv("RABBITMQ_URL")
+	rabbitMQURL := os.Getenv("RABBITMQ_URI")
 	if rabbitMQURL == "" {
-		rabbitMQURL = "amqp://guest:guest@localhost:5672/"
+		rabbitMQURL = "amqp://guest:guest@rabbitmq:5672/"
 	}
 
 	rabbitClient, err := rabbitmq.NewRabbitMQClient(rabbitMQURL)

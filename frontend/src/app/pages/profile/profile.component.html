@@ -1,1 +1,258 @@
-<p>profile works!</p>
+<div class="profile-page">
+  <div class="container-fluid px-3 py-2">
+    <!-- Compact Profile Header -->
+    <div class="row mb-3">
+      <div class="col-12">
+        <div class="profile-header card border-0 glass-effect">
+          <div class="profile-cover position-relative">
+            <div class="cover-gradient"></div>
+            <div class="profile-info d-flex align-items-center p-3">
+              <div class="profile-avatar position-relative me-3">
+                <img [src]="getProfileImage()" 
+                     (error)="onImageError($event, 'profile')"
+                     class="rounded-circle border border-3 border-white" 
+                     alt="Profile Picture" 
+                     width="60" height="60">
+                <button class="btn btn-sm btn-primary position-absolute bottom-0 end-0 rounded-circle p-1">
+                  <i class="fas fa-camera"></i>
+                </button>
+              </div>
+              <div class="flex-grow-1 text-white">
+                <h4 class="fw-bold mb-1">{{ user?.firstName }} {{ user?.lastName }}</h4>
+                <p class="mb-1 opacity-75 small">
+                  <i class="fas fa-map-marker-alt me-1"></i>{{ user?.location }} • 
+                  <i class="fas fa-calendar me-1"></i>Joined {{ user?.joinDate }}
+                </p>
+                <div class="d-flex gap-1 flex-wrap">
+                  <span class="badge bg-light text-dark small">
+                    <i class="fas fa-plane me-1"></i>{{ user?.stats?.tripsCount }} Trips
+                  </span>
+                  <span class="badge bg-light text-dark small">
+                    <i class="fas fa-globe me-1"></i>{{ user?.stats?.countriesVisited }} Cities Visited
+                  </span>
+                  <span class="badge bg-light text-dark small">
+                    <i class="fas fa-heart me-1"></i>{{ user?.stats?.matchesCount }} Matches
+                  </span>
+                  <span class="badge bg-light text-dark small">
+                    <i class="fas fa-star me-1"></i>{{ user?.stats?.rating }} Rating
+                  </span>
+                </div>
+              </div>
+              <div class="d-flex gap-2">
+                <button class="btn btn-outline-light btn-sm">
+                  <i class="fas fa-edit me-1"></i>Edit
+                </button>
+                <button class="btn btn-light btn-sm">
+                  <i class="fas fa-share me-1"></i>Share
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row profile-equal-heights">
+      <!-- Left Column -->
+      <div class="col-lg-4 mb-3">
+        <!-- About Section -->
+        <div class="card border-0 glass-effect mb-3">
+          <div class="card-body p-3">
+            <h6 class="card-title fw-bold mb-2">
+              <i class="fas fa-user me-2 text-primary"></i>About Me
+            </h6>
+            <p class="text-muted small">
+              {{ user?.bio }}
+            </p>
+            <div class="travel-stats mt-3">
+              <div class="row g-2">
+                <div class="col-6">
+                  <div class="stat-item text-center p-2 rounded bg-light">
+                    <h5 class="text-primary mb-0">{{ user?.stats?.countriesVisited }}</h5>
+                    <small class="text-muted">Countries</small>
+                  </div>
+                </div>
+                <div class="col-6">
+                  <div class="stat-item text-center p-2 rounded bg-light">
+                    <h5 class="text-success mb-0">{{ (user?.stats?.milesTraversed || 0) / 1000 }}k</h5>
+                    <small class="text-muted">Miles</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Travel Preferences -->
+        <div class="card border-0 glass-effect mb-3">
+          <div class="card-body p-3">
+            <h6 class="card-title fw-bold mb-2">
+              <i class="fas fa-heart me-2 text-danger"></i>Travel Preferences
+            </h6>
+            <div class="preferences-list">
+              <div class="preference-item mb-2">
+                <label class="form-label fw-semibold small">Travel Style</label>
+                <div class="d-flex flex-wrap gap-1">
+                  <span class="badge bg-primary" *ngFor="let style of user?.preferences?.travelStyle">{{ style }}</span>
+                </div>
+              </div>
+              <div class="preference-item mb-2">
+                <label class="form-label fw-semibold small">Budget Range</label>
+                <div class="progress" style="height: 6px;">
+                  <div class="progress-bar bg-primary" style="width: 60%"></div>
+                </div>
+                <small class="text-muted">{{ user?.preferences?.budgetRange }}</small>
+              </div>
+              <div class="preference-item">
+                <label class="form-label fw-semibold small">Interests</label>
+                <div class="d-flex flex-wrap gap-1">
+                  <span class="badge bg-info" *ngFor="let interest of user?.preferences?.interests">{{ interest }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column -->
+      <div class="col-lg-8">
+        <!-- Main Content -->
+        <div class="row g-4">
+          <!-- My Trips Section -->
+          <div class="col-12 my-trips-section">
+            <div class="card border-0 glass-effect h-100">
+              <div class="card-body">
+                <h5 class="mb-3 fw-bold">
+                  <i class="fas fa-map-marked-alt me-2"></i>My Trips
+                </h5>
+                <div class="row h-100">
+                  <!-- Left Side - Trip List -->
+                  <div class="col-lg-6">
+                    <div class="row g-3">
+                      <div class="col-12">
+                        <div class="trip-card card border-0 glass-effect">
+                          <div class="trip-image position-relative">
+                            <img src="https://images.unsplash.com/photo-1431274172761-fca41d930114?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80" 
+                                 class="card-img-top trip-img" alt="Paris Trip" style="height: 120px; object-fit: cover;"
+                                 (error)="onImageError($event, 'destination')">
+                            <div class="trip-status position-absolute top-0 end-0 m-2">
+                              <span class="badge bg-success">Completed</span>
+                            </div>
+                          </div>
+                          <div class="card-body p-3">
+                            <h6 class="card-title fw-bold mb-1">Paris Adventure</h6>
+                            <p class="text-muted mb-2 small">
+                              <i class="fas fa-calendar me-1"></i>March 15-22, 2024
+                            </p>
+                            <div class="trip-actions d-flex gap-2">
+                              <button class="btn btn-outline-primary btn-sm">
+                                <i class="fas fa-eye me-1"></i>View
+                              </button>
+                              <button class="btn btn-outline-secondary btn-sm">
+                                <i class="fas fa-share me-1"></i>Share
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div class="col-12">
+                        <div class="trip-card card border-0 glass-effect">
+                          <div class="trip-image position-relative">
+                            <img src="https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2094&q=80" 
+                                 class="card-img-top trip-img" alt="Tokyo Trip" style="height: 120px; object-fit: cover;"
+                                 (error)="onImageError($event, 'destination')">
+                            <div class="trip-status position-absolute top-0 end-0 m-2">
+                              <span class="badge bg-primary">Upcoming</span>
+                            </div>
+                          </div>
+                          <div class="card-body p-3">
+                            <h6 class="card-title fw-bold mb-1">Tokyo Explorer</h6>
+                            <p class="text-muted mb-2 small">
+                              <i class="fas fa-calendar me-1"></i>July 8-18, 2024
+                            </p>
+                            <div class="trip-actions d-flex gap-2">
+                              <button class="btn btn-primary btn-sm">
+                                <i class="fas fa-edit me-1"></i>Edit
+                              </button>
+                              <button class="btn btn-outline-info btn-sm">
+                                <i class="fas fa-users me-1"></i>Buddy
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="col-12">
+                        <div class="trip-card card border-0 glass-effect">
+                          <div class="trip-image position-relative">
+                            <img src="https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80" 
+                                 class="card-img-top trip-img" alt="New York Trip" style="height: 120px; object-fit: cover;"
+                                 (error)="onImageError($event, 'destination')">
+                            <div class="trip-status position-absolute top-0 end-0 m-2">
+                              <span class="badge bg-warning">Planning</span>
+                            </div>
+                          </div>
+                          <div class="card-body p-3">
+                            <h6 class="card-title fw-bold mb-1">New York City</h6>
+                            <p class="text-muted mb-2 small">
+                              <i class="fas fa-calendar me-1"></i>September 12-19, 2024
+                            </p>
+                            <div class="trip-actions d-flex gap-2">
+                              <button class="btn btn-warning btn-sm">
+                                <i class="fas fa-edit me-1"></i>Plan
+                              </button>
+                              <button class="btn btn-outline-secondary btn-sm">
+                                <i class="fas fa-share me-1"></i>Share
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Right Side - Interactive Map -->
+                  <div class="col-lg-6">
+                    <div class="trips-map-container h-100 position-relative">
+                      <!-- Real Interactive Map using Leaflet + OSM -->
+                      <app-map 
+                        [height]="'100%'"
+                        [showUserTrips]="true"
+                        [showCountriesVisited]="true"
+                        [initialCenter]="{ lat: 40, lng: 20 }"
+                        [initialZoom]="3">
+                      </app-map>
+                      
+                      <!-- Map Legend -->
+                      <div class="position-absolute bottom-0 start-0 m-3" style="z-index: 1000;">
+                        <div class="card border-0 glass-effect">
+                          <div class="card-body p-3">
+                            <h6 class="mb-2 fw-bold small">
+                              <i class="fas fa-map me-1 text-primary"></i>Trip Locations
+                            </h6>
+                            <div class="small">
+                              <div class="mb-1 d-flex align-items-center">
+                                <i class="fas fa-circle text-success me-2"></i>Completed
+                              </div>
+                              <div class="mb-1 d-flex align-items-center">
+                                <i class="fas fa-circle text-primary me-2"></i>Upcoming
+                              </div>
+                              <div class="d-flex align-items-center">
+                                <i class="fas fa-circle text-warning me-2"></i>Planning
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

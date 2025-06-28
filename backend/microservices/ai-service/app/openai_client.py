@@ -1,202 +1,200 @@
-import openai
+import requests
 import json
 import logging
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
-class OpenAIClient:
-    def __init__(self, api_key=None):
-        if api_key:
-            openai.api_key = api_key
-            self.enabled = True
+class OllamaClient:
+    def __init__(self, ollama_url=None):
+        self.ollama_url = ollama_url or "http://localhost:11434"
+        self.api_url = f"{self.ollama_url}/api"
+        self.enabled = self._check_connection()
+        self.default_model = "llama3.1:8b"
+        
+        if self.enabled:
+            logger.info(f"Connected to Ollama at {self.ollama_url}")
         else:
-            self.enabled = False
-            logger.warning("OpenAI API key not provided, using fallback responses")
+            logger.warning("Ollama not available, using fallback responses")
+    
+    def _check_connection(self):
+        """Check if Ollama is available"""
+        try:
+            response = requests.get(f"{self.api_url}/tags", timeout=5)
+            return response.status_code == 200
+        except Exception as e:
+            logger.warning(f"Ollama connection failed: {e}")
+            return False
+    
+    def _generate_completion(self, prompt, model=None, max_tokens=400, temperature=0.7):
+        """Generate completion using Ollama"""
+        if not self.enabled:
+            return None
+            
+        try:
+            model = model or self.default_model
+            
+            payload = {
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "options": {
+                    "temperature": temperature,
+                    "num_predict": max_tokens
+                }
+            }
+            
+            response = requests.post(
+                f"{self.api_url}/generate",
+                json=payload,
+                timeout=60
+            )
+            
+            if response.status_code == 200:
+                result = response.json()
+                return result.get('response', '').strip()
+            else:
+                logger.error(f"Ollama API error: {response.status_code} - {response.text}")
+                return None
+                
+        except Exception as e:
+            logger.error(f"Ollama generation error: {e}")
+            return None
     
     def generate_travel_response(self, message, context=None):
-        """Generate travel-related response using OpenAI"""
+        """Generate travel-related response using Ollama"""
         if not self.enabled:
             return self._generate_fallback_response(message)
         
-        try:
-            system_prompt = """You are an expert travel assistant specializing in solo travel. 
-            You provide personalized, practical advice for solo travelers including:
-            - Destination recommendations
-            - Accommodation suggestions
-            - Restaurant and dining tips
-            - Activity and attraction recommendations
-            - Safety tips for solo travelers
-            - Budget planning advice
-            - Local culture insights
-            
-            Always be encouraging, informative, and focus on the unique aspects of solo travel.
-            Keep responses concise but helpful."""
-            
-            user_prompt = message
-            if context:
-                user_prompt += f"\n\nAdditional context: {json.dumps(context, default=str)}"
-            
-            response = openai.ChatCompletion.create(
-                model="gpt-3.5-turbo",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                max_tokens=400,
-                temperature=0.7
-            )
-            
-            return response.choices[0].message.content.strip()
-            
-        except Exception as e:
-            logger.error(f"OpenAI API error: {e}")
+        system_prompt = """You are an expert travel assistant specializing in solo travel. 
+You provide personalized, practical advice for solo travelers including:
+- Destination recommendations
+- Accommodation suggestions
+- Restaurant and dining tips
+- Activity and attraction recommendations
+- Safety tips for solo travelers
+- Budget planning advice
+- Local culture insights
+
+Always be encouraging, informative, and focus on the unique aspects of solo travel.
+Keep responses concise but helpful (under 300 words)."""
+        
+        user_prompt = message
+        if context:
+            user_prompt += f"\n\nAdditional context: {json.dumps(context, default=str)}"
+        
+        full_prompt = f"{system_prompt}\n\nUser: {user_prompt}\nAssistant:"
+        
+        response = self._generate_completion(full_prompt, max_tokens=400, temperature=0.7)
+        
+        if response:
+            return response
+        else:
             return self._generate_fallback_response(message)
     
+    
     def generate_itinerary(self, destination, duration, budget, interests, travel_style="solo"):
-        """Generate a detailed itinerary using AI"""
+        """Generate a detailed itinerary using Ollama"""
         if not self.enabled:
             return self._generate_basic_itinerary(destination, duration, budget)
         
-        try:
-            prompt = f"""Create a detailed {duration}-day itinerary for a solo traveler visiting {destination} 
-            with a budget of ${budget}. The traveler is interested in: {', '.join(interests)}.
-            
-            Please provide a day-by-day breakdown including:
-            - Morning, afternoon, and evening activities
-            - Estimated costs for each activity
-            - Transportation suggestions
-            - Local dining recommendations
-            - Solo travel safety tips
-            - Hidden gems and local experiences
-            
-            Format the response as a structured itinerary with specific times, locations, and practical details."""
-            
-            response = openai.ChatCompletion.create(
-                model="gpt-3.5-turbo",
-                messages=[
-                    {"role": "system", "content": "You are an expert travel planner specializing in solo travel itineraries."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=1500,
-                temperature=0.6
-            )
-            
-            return self._parse_itinerary_response(response.choices[0].message.content.strip(), duration)
-            
-        except Exception as e:
-            logger.error(f"OpenAI itinerary generation error: {e}")
+        prompt = f"""Create a detailed {duration}-day itinerary for a solo traveler visiting {destination} 
+with a budget of ${budget}. The traveler is interested in: {', '.join(interests)}.
+
+Please provide a day-by-day breakdown including:
+- Morning, afternoon, and evening activities
+- Estimated costs for each activity
+- Transportation suggestions
+- Local dining recommendations
+- Solo travel safety tips
+- Hidden gems and local experiences
+
+Format the response as a structured itinerary with specific times, locations, and practical details.
+Keep the response comprehensive but concise."""
+        
+        response = self._generate_completion(prompt, max_tokens=1500, temperature=0.6)
+        
+        if response:
+            return self._parse_itinerary_response(response, duration)
+        else:
             return self._generate_basic_itinerary(destination, duration, budget)
     
     def generate_recommendations(self, location, category, preferences=None):
-        """Generate recommendations for a specific category"""
+        """Generate recommendations for a specific category using Ollama"""
         if not self.enabled:
             return self._generate_basic_recommendations(location, category)
         
-        try:
-            preferences_str = f" with preferences for {', '.join(preferences)}" if preferences else ""
-            
-            prompt = f"""Recommend the best {category} in {location} for a solo traveler{preferences_str}.
-            
-            Please provide:
-            - Top 5-7 specific recommendations
-            - Brief description of each
-            - Why it's good for solo travelers
-            - Approximate price range
-            - Best times to visit
-            - Any special tips or insider knowledge
-            
-            Focus on authentic, local experiences that are safe and enjoyable for solo travelers."""
-            
-            response = openai.ChatCompletion.create(
-                model="gpt-3.5-turbo",
-                messages=[
-                    {"role": "system", "content": "You are a local travel expert who specializes in solo travel recommendations."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=800,
-                temperature=0.7
-            )
-            
-            return self._parse_recommendations_response(response.choices[0].message.content.strip())
-            
-        except Exception as e:
-            logger.error(f"OpenAI recommendations error: {e}")
+        preferences_str = f" with preferences for {', '.join(preferences)}" if preferences else ""
+        
+        prompt = f"""Recommend the best {category} in {location} for a solo traveler{preferences_str}.
+
+Please provide:
+- Top 5-7 specific recommendations
+- Brief description of each
+- Why it's good for solo travelers
+- Approximate price range
+- Best times to visit
+- Any special tips or insider knowledge
+
+Focus on authentic, local experiences that are safe and enjoyable for solo travelers."""
+        
+        response = self._generate_completion(prompt, max_tokens=800, temperature=0.7)
+        
+        if response:
+            return self._parse_recommendations_response(response)
+        else:
             return self._generate_basic_recommendations(location, category)
     
     def generate_itinerary_reasoning(self, destination, duration, budget, interests):
-        """Generate reasoning explanation for the itinerary"""
+        """Generate reasoning explanation for the itinerary using Ollama"""
         if not self.enabled:
             return f"This {duration}-day itinerary for {destination} is designed to provide a balanced mix of experiences within your ${budget} budget, focusing on {', '.join(interests) if interests else 'general solo travel experiences'}."
         
-        try:
-            prompt = f"""Explain why this {duration}-day itinerary for {destination} with a ${budget} budget focusing on {', '.join(interests)} is ideal for a solo traveler. 
-            
-            Include:
-            - Why the timing and pacing work well for solo travel
-            - How the budget is optimally allocated
-            - Why these activities suit solo travelers
-            - Flexibility considerations
-            - Safety and practical aspects
-            
-            Keep the explanation concise but informative."""
-            
-            response = openai.ChatCompletion.create(
-                model="gpt-3.5-turbo",
-                messages=[
-                    {"role": "system", "content": "You are an expert travel planner explaining your itinerary choices."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=400,
-                temperature=0.6
-            )
-            
-            return response.choices[0].message.content.strip()
-            
-        except Exception as e:
-            logger.error(f"OpenAI reasoning generation error: {e}")
+        prompt = f"""Explain why this {duration}-day itinerary for {destination} with a ${budget} budget focusing on {', '.join(interests)} is ideal for a solo traveler. 
+
+Include:
+- Why the timing and pacing work well for solo travel
+- How the budget is optimally allocated
+- Why these activities suit solo travelers
+- Flexibility considerations
+- Safety and practical aspects
+
+Keep the explanation concise but informative (under 250 words)."""
+        
+        response = self._generate_completion(prompt, max_tokens=400, temperature=0.6)
+        
+        if response:
+            return response
+        else:
             return f"This carefully crafted {duration}-day itinerary for {destination} balances must-see attractions with authentic local experiences, designed specifically for solo travelers within a ${budget} budget."
     
     def optimize_trip_itinerary(self, trip_id):
-        """Optimize an existing trip itinerary"""
+        """Optimize an existing trip itinerary using Ollama"""
         if not self.enabled:
             return {
                 'optimization_notes': 'AI optimization not available. Consider grouping activities by location, balancing active and relaxing activities, and allowing buffer time between activities.',
                 'optimized': False
             }
         
-        try:
-            # In a real implementation, you'd fetch the trip from the database
-            # For now, return a placeholder optimization
-            
-            prompt = """Optimize this travel itinerary for a solo traveler by:
-            - Grouping activities by geographical proximity
-            - Balancing energy levels throughout the day
-            - Ensuring adequate rest time
-            - Maximizing cost efficiency
-            - Adding buffer time for spontaneous discoveries
-            - Considering local transportation options
-            
-            Provide specific optimization suggestions."""
-            
-            response = openai.ChatCompletion.create(
-                model="gpt-3.5-turbo",
-                messages=[
-                    {"role": "system", "content": "You are a travel optimization expert."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=600,
-                temperature=0.5
-            )
-            
+        prompt = """Optimize this travel itinerary for a solo traveler by:
+- Grouping activities by geographical proximity
+- Balancing energy levels throughout the day
+- Ensuring adequate rest time
+- Maximizing cost efficiency
+- Adding buffer time for spontaneous discoveries
+- Considering local transportation options
+
+Provide specific optimization suggestions in a clear, actionable format."""
+        
+        response = self._generate_completion(prompt, max_tokens=600, temperature=0.5)
+        
+        if response:
             return {
-                'optimization_notes': response.choices[0].message.content.strip(),
+                'optimization_notes': response,
                 'optimized': True,
                 'optimized_at': datetime.utcnow().isoformat()
             }
-            
-        except Exception as e:
-            logger.error(f"OpenAI trip optimization error: {e}")
+        else:
             return {
                 'optimization_notes': 'Optimization service temporarily unavailable. Please try again later.',
                 'optimized': False

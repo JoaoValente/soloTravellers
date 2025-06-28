@@ -1,0 +1,158 @@
+ors:
+  info:
+    base_url: https://openrouteservice.org/
+    support_mail: support@openrouteservice.org
+    author_tag: openrouteservice
+    content_licence: LGPL 3.0
+  services:
+    matrix:
+      enabled: true
+      maximum_routes: 100
+      maximum_routes_flexible: 25
+      maximum_search_radius: 5000
+      maximum_visited_nodes: 100000
+      allow_resolve_locations: true
+
+    isochrones:
+      enabled: true
+      maximum_range_distance_default: 50000
+      maximum_range_distance_avoid_areas: 25000
+      maximum_range_distance_alternative_routes: 25000
+      maximum_range_distance_round_trip: 25000
+      maximum_range_time_default: 18000
+      maximum_range_time_avoid_areas: 7200
+      maximum_range_time_alternative_routes: 7200
+      maximum_range_time_round_trip: 7200
+      fastisochrones:
+        maximum_range_distance_default: 50000
+        maximum_range_time_default: 18000
+        profiles:
+          default_params:
+            enabled: false
+            threads: 12
+            weightings: fastest
+            maxcellnodes: 5000
+          profiles:
+            driving-car:
+              enabled: false
+              threads: 12
+              weightings: fastest
+              maxcellnodes: 5000
+
+    routing:
+      enabled: true
+      mode: normal
+      routing_description: This is a routing file from openrouteservice
+      routing_name: openrouteservice routing
+      sources: ./osm_file.pbf
+      init_threads: 1
+      attribution: openrouteservice.org, OpenStreetMap contributors
+      elevation_preprocessed: false
+      profiles:
+        active: ['driving-car', 'driving-hgv', 'cycling-regular', 'foot-walking']
+        default_params:
+          encoder_flags_size: 8
+          graphs_root_path: ./graphs
+          elevation_provider: multi
+          elevation_cache_path: ./elevation_cache
+          instructions: true
+          maximum_distance: 100000
+          maximum_distance_dynamic_weights: 100000
+          maximum_distance_avoid_areas: 100000
+          maximum_waypoints: 50
+          maximum_snapping_radius: 400
+          maximum_distance_alternative_routes: 100000
+          maximum_alternative_routes: 2
+          maximum_distance_round_trip: 100000
+          maximum_speed_lower_bound: 80
+          preparation:
+            min_network_size: 200
+            min_one_way_network_size: 200
+
+        profiles:
+          driving-car:
+            profiles: driving-car
+            parameters:
+              encoder_flags_size: 8
+              encoder_options: turn_costs=true|block_fords=false|use_acceleration=false
+              maximum_grade_level: 1
+              preparation:
+                min_network_size: 200
+                min_one_way_network_size: 200
+                methods:
+                  core:
+                    enabled: true
+                    threads: 1
+                    landmarks: 16
+                  fastisochrone:
+                    enabled: false
+                    threads: 12
+            execution:
+              methods:
+                core:
+                  disabling_allowed: true
+                  active_landmarks: 8
+                fastisochrone:
+                  disabling_allowed: true
+
+          driving-hgv:
+            profiles: driving-hgv
+            parameters:
+              encoder_flags_size: 8
+              encoder_options: turn_costs=true|block_fords=false|use_acceleration=false
+              maximum_grade_level: 1
+              preparation:
+                min_network_size: 200
+                min_one_way_network_size: 200
+                methods:
+                  core:
+                    enabled: true
+                    threads: 1
+                    landmarks: 16
+
+          cycling-regular:
+            profiles: cycling-regular
+            parameters:
+              encoder_flags_size: 4
+              encoder_options: consider_elevation=false|turn_costs=true|block_fords=false
+              elevation: false
+              ext_storages:
+                WayCategory: {}
+                HillIndex: {}
+                TrailDifficulty: {}
+              preparation:
+                min_network_size: 200
+                min_one_way_network_size: 200
+                methods:
+                  core:
+                    enabled: true
+                    threads: 1
+                    landmarks: 16
+
+          foot-walking:
+            profiles: foot-walking
+            parameters:
+              encoder_flags_size: 8
+              encoder_options: block_fords=false
+              elevation: false
+              ext_storages:
+                WayCategory: {}
+                HillIndex: {}
+                TrailDifficulty: {}
+              preparation:
+                min_network_size: 200
+                min_one_way_network_size: 200
+                methods:
+                  core:
+                    enabled: true
+                    threads: 1
+                    landmarks: 16
+
+logging:
+  enabled: true
+  level_file: ./logs/ors.log
+  level_root: INFO
+  level_ors: INFO
+  appender_file:
+    enabled: true
+    include_location: false

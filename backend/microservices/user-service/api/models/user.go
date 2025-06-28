@@ -16,8 +16,14 @@ type User struct {
 	LastName    string             `bson:"last_name" json:"last_name"`
 	DateOfBirth time.Time          `bson:"date_of_birth" json:"date_of_birth"`
 	Country     string             `bson:"country" json:"country"`
+	Location    string             `bson:"location" json:"location"`
+	Bio         string             `bson:"bio" json:"bio"`
+	ProfilePicture string          `bson:"profile_picture" json:"profile_picture"`
+	JoinDate    string             `bson:"join_date" json:"join_date"`
 	Interests   []string           `bson:"interests" json:"interests"`
 	Avatar      string             `bson:"avatar" json:"avatar"`
+	Stats       UserStats          `bson:"stats" json:"stats"`
+	Preferences UserPreferences    `bson:"preferences" json:"preferences"`
 	CreatedAt   time.Time          `bson:"created_at" json:"created_at"`
 	UpdatedAt   time.Time          `bson:"updated_at" json:"updated_at"`
 }
@@ -58,4 +64,21 @@ type UpdateProfileRequest struct {
 	Country   string   `json:"country"`
 	Interests []string `json:"interests"`
 	Avatar    string   `json:"avatar"`
+}
+
+// UserStats represents user statistics
+type UserStats struct {
+	TripsCount       int     `bson:"trips_count" json:"trips_count"`
+	CountriesVisited int     `bson:"countries_visited" json:"countries_visited"`
+	MilesTraversed   int     `bson:"miles_traversed" json:"miles_traversed"`
+	ConnectionsCount int     `bson:"connections_count" json:"connections_count"`
+	MatchesCount     int     `bson:"matches_count" json:"matches_count"`
+	Rating           float64 `bson:"rating" json:"rating"`
+}
+
+// UserPreferences represents user travel preferences
+type UserPreferences struct {
+	TravelStyle  []string `bson:"travel_style" json:"travel_style"`
+	BudgetRange  string   `bson:"budget_range" json:"budget_range"`
+	Interests    []string `bson:"interests" json:"interests"`
 }

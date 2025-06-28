@@ -10,7 +10,7 @@ import signal
 import sys
 
 # Import our modular components
-from openai_client import OpenAIClient
+from ollama_client import OllamaClient
 from database import DatabaseClient
 from rabbitmq_client import RabbitMQClient
 
@@ -39,9 +39,9 @@ class AIService:
         rabbitmq_uri = os.getenv('RABBITMQ_URI', 'amqp://guest:guest@localhost:5672/')
         self.rabbitmq_client = RabbitMQClient(rabbitmq_uri)
         
-        # Setup OpenAI client
-        openai_api_key = os.getenv('OPENAI_API_KEY')
-        self.openai_client = OpenAIClient(openai_api_key)
+        # Setup Ollama client
+        ollama_url = os.getenv('OLLAMA_URL', 'http://localhost:11434')
+        self.ollama_client = OllamaClient(ollama_url)
         
         logger.info("All AI service clients initialized successfully")
 
@@ -95,7 +95,7 @@ class AIService:
             return
         
         # Generate AI response
-        response = self.openai_client.generate_travel_response(message, data.get('context'))
+        response = self.ollama_client.generate_travel_response(message, data.get('context'))
         
         # Save chat message to MongoDB
         self.db_client.save_chat_message(
@@ -120,8 +120,8 @@ class AIService:
             return
         
         # Generate itinerary using AI
-        itinerary = self.openai_client.generate_itinerary(destination, duration, budget, interests)
-        reasoning = self.openai_client.generate_itinerary_reasoning(destination, duration, budget, interests)
+        itinerary = self.ollama_client.generate_itinerary(destination, duration, budget, interests)
+        reasoning = self.ollama_client.generate_itinerary_reasoning(destination, duration, budget, interests)
         
         # Save trip suggestion to MongoDB
         self.db_client.save_trip_suggestion(
@@ -144,7 +144,7 @@ class AIService:
         logger.info(f"Getting recommendations for location: {location}, category: {category}, budget: {budget}")
         
         # Generate recommendations using AI
-        recommendations = self.openai_client.generate_recommendations(location, category, budget)
+        recommendations = self.ollama_client.generate_recommendations(location, category, budget)
         
         # Save recommendations if user_id is provided
         if user_id:
@@ -178,7 +178,7 @@ class AIService:
         logger.info(f"Optimizing trip: {trip_id}")
         
         # Get trip details and optimize
-        optimized_trip = self.openai_client.optimize_trip_itinerary(trip_id)
+        optimized_trip = self.ollama_client.optimize_trip_itinerary(trip_id)
         
         if optimized_trip and user_id:
             self.db_client.save_optimized_trip(user_id, trip_id, optimized_trip)
@@ -203,7 +203,7 @@ def chat():
     if not data or 'message' not in data:
         return jsonify({'error': 'Message is required'}), 400
     
-    response = ai_service.openai_client.generate_travel_response(data['message'], data.get('context'))
+    response = ai_service.ollama_client.generate_travel_response(data['message'], data.get('context'))
     
     return jsonify({
         'response': response,

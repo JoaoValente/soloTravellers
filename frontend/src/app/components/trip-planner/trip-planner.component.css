@@ -1,10 +1,208 @@
+.trip-planner {
+  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+  min-height: 100vh;
+}
+
+.left-panel {
+  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
+  box-shadow: 2px 0 15px rgba(0, 0, 0, 0.05);
+  padding: 1rem !important;
+}
+
+.planner-header {
+  text-align: center;
+  padding: 1rem 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  margin-bottom: 1rem !important;
+}
+
+.planner-header h4, .planner-header h3 {
+  font-size: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.mode-card, .details-card, .itinerary-card, .preferences-card {
+  transition: all 0.3s ease;
+  border-radius: 15px;
+  overflow: hidden;
+  margin-bottom: 1rem !important;
+}
+
+.mode-card:hover, .details-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1) !important;
+}
+
+.mode-btn {
+  border-radius: 25px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+}
+
+.mode-btn:checked + label,
+.mode-btn.active + label {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-color: #667eea;
+  color: white;
+}
+
+.interests-tags .interest-tag {
+  font-size: 0.85rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.interests-tags .interest-tag:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.generate-section {
+  padding: 1rem;
+}
+
+.generate-btn {
+  border-radius: 25px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  transition: all 0.3s ease;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+  padding: 0.75rem 2rem;
+  font-size: 1rem;
+}
+
+.generate-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+}
+
+.save-btn {
+  border-radius: 20px;
+  font-size: 0.85rem;
+  transition: all 0.3s ease;
+}
+
+.itinerary-card {
+  min-height: 400px;
+}
+
+.itinerary-body {
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.day-item {
+  padding: 1.5rem 1rem;
+  transition: all 0.3s ease;
+  border-left: 3px solid transparent;
+}
+
+.day-item:hover {
+  background: rgba(102, 126, 234, 0.05);
+  border-left-color: #667eea;
+}
+
+.day-title {
+  font-size: 1.1rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.timeline {
+  position: relative;
+  padding-left: 1rem;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 1px;
+}
+
+.timeline-item {
+  position: relative;
+  padding-left: 1.5rem;
+}
+
+.timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 0.3rem;
+  width: 8px;
+  height: 8px;
+  background: #667eea;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.3);
+}
+
+.timeline-time {
+  font-size: 0.85rem;
+  color: #667eea;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.timeline-content {
+  font-size: 0.9rem;
+}
+
+.activity-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.activity-btn {
+  font-size: 0.7rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 15px;
+  transition: all 0.3s ease;
+}
+
+.activity-btn:hover {
+  transform: scale(1.1);
+}
+
 .map-container {
   height: calc(100vh - 100px);
   min-height: 600px;
+  background: linear-gradient(135deg, #e9ecef 0%, #dee2e6 100%);
+  height: 300px !important;
+  margin-bottom: 1rem;
+}
+
+.map-container .bg-light {
+  background: transparent !important;
+}
+
+.btn-group-vertical .btn {
+  border-radius: 8px;
+  margin-bottom: 2px;
+  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: all 0.3s ease;
+}
+
+.btn-group-vertical .btn:hover {
+  background: rgba(255, 255, 255, 1);
+  transform: scale(1.05);
 }
 
 .chat-messages {
   max-height: 300px;
+  padding: 1rem;
 }
 
 .bot-message {
@@ -19,6 +217,8 @@
 .message-content {
   max-width: 80%;
   word-wrap: break-word;
+  border-radius: 15px;
+  font-size: 0.9rem;
 }
 
 .user-message .message-content {
@@ -27,24 +227,309 @@
   margin-left: auto;
 }
 
-.list-group-item {
-  background: transparent;
+.bot-message .message-content {
+  background: rgba(102, 126, 234, 0.1);
+  color: #495057;
+  border: 1px solid rgba(102, 126, 234, 0.2);
 }
 
-.list-group-item:hover {
-  background: rgba(255, 255, 255, 0.1);
+.chat-input .form-control {
+  border-radius: 25px;
+  border: 2px solid rgba(102, 126, 234, 0.2);
+  padding: 0.75rem 1rem;
 }
 
-.btn-group-vertical .btn {
-  border-radius: 0;
+.chat-input .form-control:focus {
+  border-color: #667eea;
+  box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
 }
 
-.btn-group-vertical .btn:first-child {
-  border-top-left-radius: 0.375rem;
-  border-top-right-radius: 0.375rem;
+.chat-input .btn {
+  border-radius: 25px;
+  padding: 0.75rem 1rem;
 }
 
-.btn-group-vertical .btn:last-child {
-  border-bottom-left-radius: 0.375rem;
-  border-bottom-right-radius: 0.375rem;
+/* Floating AI Button */
+.btn.rounded-circle {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  transition: all 0.3s ease;
+  animation: pulse 2s infinite;
+}
+
+.btn.rounded-circle:hover {
+  transform: scale(1.1);
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.7); }
+  70% { box-shadow: 0 0 0 10px rgba(102, 126, 234, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(102, 126, 234, 0); }
+}
+
+/* Custom Scrollbar */
+.itinerary-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.itinerary-body::-webkit-scrollbar-track {
+  background: rgba(102, 126, 234, 0.1);
+  border-radius: 3px;
+}
+
+.itinerary-body::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 3px;
+}
+
+.chat-messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-messages::-webkit-scrollbar-track {
+  background: rgba(102, 126, 234, 0.1);
+  border-radius: 3px;
+}
+
+.chat-messages::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 3px;
+}
+
+/* Map Simulation Styles */
+.map-simulation {
+  position: relative;
+  overflow: hidden;
+}
+
+.map-background {
+  background-image: 
+    radial-gradient(circle at 20% 30%, rgba(102, 126, 234, 0.1) 0%, transparent 50%),
+    radial-gradient(circle at 80% 70%, rgba(118, 75, 162, 0.1) 0%, transparent 50%),
+    linear-gradient(135deg, #f1f3f4 0%, #e8eaed 100%);
+  position: relative;
+}
+
+.map-background::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: 
+    repeating-linear-gradient(
+      45deg,
+      transparent,
+      transparent 35px,
+      rgba(0,0,0,0.02) 35px,
+      rgba(0,0,0,0.02) 70px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      transparent,
+      transparent 35px,
+      rgba(0,0,0,0.02) 35px,
+      rgba(0,0,0,0.02) 70px
+    );
+}
+
+.map-background::after {
+  content: '';
+  position: absolute;
+  top: 20%;
+  left: 15%;
+  right: 15%;
+  bottom: 20%;
+  background: 
+    radial-gradient(ellipse at 30% 40%, rgba(76, 175, 80, 0.15) 0%, transparent 70%),
+    radial-gradient(ellipse at 70% 60%, rgba(33, 150, 243, 0.1) 0%, transparent 60%);
+  border-radius: 50%;
+}
+
+.route-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.route-line {
+  position: absolute;
+  top: 25%;
+  left: 15%;
+  width: 70%;
+  height: 50%;
+  background: linear-gradient(
+    135deg,
+    transparent 0%,
+    #667eea 20%,
+    #667eea 80%,
+    transparent 100%
+  );
+  border-radius: 50px;
+  opacity: 0.8;
+  animation: routeAppear 2s ease-in-out;
+}
+
+.route-line::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #667eea, #764ba2, transparent);
+  transform: translateY(-50%);
+  border-radius: 2px;
+  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
+}
+
+.route-marker {
+  position: absolute;
+  color: white;
+  font-size: 1.2rem;
+  animation: markerPop 0.8s ease-out;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
+}
+
+.route-marker.start {
+  top: 20%;
+  left: 10%;
+  color: #28a745;
+  font-size: 1.5rem;
+  animation-delay: 0.5s;
+}
+
+.route-marker.waypoint {
+  top: 35%;
+  left: 35%;
+  color: #667eea;
+  font-size: 0.8rem;
+  animation-delay: 1s;
+}
+
+.route-marker.waypoint-2 {
+  top: 55%;
+  left: 60%;
+  animation-delay: 1.3s;
+}
+
+.route-marker.end {
+  top: 70%;
+  left: 85%;
+  color: #dc3545;
+  font-size: 1.3rem;
+  animation-delay: 1.6s;
+}
+
+.map-placeholder {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(5px);
+}
+
+@keyframes routeAppear {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+}
+
+@keyframes markerPop {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Route Info Overlay Styles */
+.route-info-overlay {
+  opacity: 0;
+  transform: translateX(20px);
+  transition: all 0.3s ease;
+  pointer-events: none;
+}
+
+.route-info-overlay.show {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: all;
+}
+
+.day-number-badge {
+  font-weight: bold;
+  border: 2px solid white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.route-activities {
+  padding-left: 32px;
+  border-left: 2px solid #e9ecef;
+}
+
+.activity-item {
+  position: relative;
+}
+
+.activity-item::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: #007bff;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+
+/* Right Panel Map Styles */
+.right-panel {
+  background: #f8f9fa;
+}
+
+/* Glass effect for overlays */
+.glass-effect {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+@media (max-width: 992px) {
+  .left-panel {
+    border-right: none;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  }
+  
+  .map-container {
+    height: 400px;
+  }
+  
+  .timeline {
+    padding-left: 0.5rem;
+  }
+  
+  .timeline-item {
+    padding-left: 1rem;
+  }
 }

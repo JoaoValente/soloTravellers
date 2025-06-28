@@ -17,8 +17,15 @@ type Trip struct {
 	EndDate     time.Time          `bson:"end_date" json:"end_date"`
 	Budget      float64            `bson:"budget" json:"budget"`
 	Currency    string             `bson:"currency" json:"currency"`
+	Interests   []string           `bson:"interests" json:"interests"`
+	TravelStyle string             `bson:"travel_style" json:"travel_style"`
 	Itinerary   []ItineraryItem    `bson:"itinerary" json:"itinerary"`
+	Routes      []Route            `bson:"routes" json:"routes"`
+	Accommodations []Accommodation `bson:"accommodations" json:"accommodations"`
+	Restaurants []Restaurant       `bson:"restaurants" json:"restaurants"`
+	Activities  []Activity         `bson:"activities" json:"activities"`
 	Status      string             `bson:"status" json:"status"` // planning, confirmed, completed
+	Type        string             `bson:"type" json:"type"`     // ai_generated, manual
 	Metadata    map[string]interface{} `bson:"metadata" json:"metadata"`
 	CreatedAt   time.Time          `bson:"created_at" json:"created_at"`
 	UpdatedAt   time.Time          `bson:"updated_at" json:"updated_at"`
@@ -60,14 +67,21 @@ type BookingInfo struct {
 
 // CreateTripRequest represents a request to create a new trip
 type CreateTripRequest struct {
-	Title       string                 `json:"title" binding:"required"`
-	Description string                 `json:"description"`
-	Destination string                 `json:"destination" binding:"required"`
-	StartDate   string                 `json:"start_date" binding:"required"`
-	EndDate     string                 `json:"end_date" binding:"required"`
-	Budget      float64                `json:"budget"`
-	Currency    string                 `json:"currency"`
-	Metadata    map[string]interface{} `json:"metadata"`
+	Title          string                 `json:"title" binding:"required"`
+	Description    string                 `json:"description"`
+	Destination    string                 `json:"destination" binding:"required"`
+	StartDate      string                 `json:"start_date" binding:"required"`
+	EndDate        string                 `json:"end_date" binding:"required"`
+	Budget         float64                `json:"budget"`
+	Currency       string                 `json:"currency"`
+	Interests      []string               `json:"interests"`
+	TravelStyle    string                 `json:"travel_style"`
+	Type           string                 `json:"type"` // ai_generated, manual
+	Routes         []Route                `json:"routes"`
+	Accommodations []Accommodation        `json:"accommodations"`
+	Restaurants    []Restaurant           `json:"restaurants"`
+	Activities     []Activity             `json:"activities"`
+	Metadata       map[string]interface{} `json:"metadata"`
 }
 
 // UpdateTripRequest represents a request to update a trip
@@ -126,4 +140,68 @@ type Place struct {
 type SearchRequest struct {
 	Query   string   `json:"query" binding:"required"`
 	Filters []string `json:"filters"`
+}
+
+// Route represents transportation between locations
+type Route struct {
+	ID            primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	From          string             `bson:"from" json:"from"`
+	To            string             `bson:"to" json:"to"`
+	TransportMode string             `bson:"transport_mode" json:"transport_mode"` // flight, train, bus, car, walk
+	DepartureTime string             `bson:"departure_time" json:"departure_time"`
+	ArrivalTime   string             `bson:"arrival_time" json:"arrival_time"`
+	Cost          float64            `bson:"cost" json:"cost"`
+	Duration      int                `bson:"duration" json:"duration"` // in minutes
+	BookingRef    string             `bson:"booking_reference" json:"booking_reference"`
+	Notes         string             `bson:"notes" json:"notes"`
+	CreatedAt     time.Time          `bson:"created_at" json:"created_at"`
+}
+
+// Accommodation represents lodging information
+type Accommodation struct {
+	ID              primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	Name            string             `bson:"name" json:"name"`
+	Type            string             `bson:"type" json:"type"` // hotel, hostel, apartment, bnb, resort
+	CheckIn         string             `bson:"check_in" json:"check_in"`
+	CheckOut        string             `bson:"check_out" json:"check_out"`
+	Location        Location           `bson:"location" json:"location"`
+	Cost            float64            `bson:"cost" json:"cost"`
+	Rating          float64            `bson:"rating" json:"rating"`
+	BookingRef      string             `bson:"booking_reference" json:"booking_reference"`
+	Amenities       []string           `bson:"amenities" json:"amenities"`
+	Notes           string             `bson:"notes" json:"notes"`
+	CreatedAt       time.Time          `bson:"created_at" json:"created_at"`
+}
+
+// Restaurant represents dining information
+type Restaurant struct {
+	ID                  primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	Name                string             `bson:"name" json:"name"`
+	Cuisine             string             `bson:"cuisine" json:"cuisine"`
+	Location            Location           `bson:"location" json:"location"`
+	Date                string             `bson:"date" json:"date"`
+	Time                string             `bson:"time" json:"time"`
+	Cost                float64            `bson:"cost" json:"cost"`
+	Rating              float64            `bson:"rating" json:"rating"`
+	BookingRef          string             `bson:"booking_reference" json:"booking_reference"`
+	DietaryRestrictions []string           `bson:"dietary_restrictions" json:"dietary_restrictions"`
+	Notes               string             `bson:"notes" json:"notes"`
+	CreatedAt           time.Time          `bson:"created_at" json:"created_at"`
+}
+
+// Activity represents planned activities and attractions
+type Activity struct {
+	ID              primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	Name            string             `bson:"name" json:"name"`
+	Category        string             `bson:"category" json:"category"`
+	Location        Location           `bson:"location" json:"location"`
+	Date            string             `bson:"date" json:"date"`
+	StartTime       string             `bson:"start_time" json:"start_time"`
+	EndTime         string             `bson:"end_time" json:"end_time"`
+	Cost            float64            `bson:"cost" json:"cost"`
+	Rating          float64            `bson:"rating" json:"rating"`
+	BookingRef      string             `bson:"booking_reference" json:"booking_reference"`
+	Duration        int                `bson:"duration" json:"duration"` // in minutes
+	Notes           string             `bson:"notes" json:"notes"`
+	CreatedAt       time.Time          `bson:"created_at" json:"created_at"`
 }
