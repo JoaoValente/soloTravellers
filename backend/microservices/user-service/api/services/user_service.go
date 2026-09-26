@@ -2,16 +2,28 @@ package services
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 	"golang.org/x/crypto/bcrypt"
 
 	"solo-travellers-backend/microservices/user-service/api/models"
 	"solo-travellers-backend/shared/mongodb"
+)
+
+var (
+	ErrEmailTaken         = errors.New("user with this email already exists")
+	ErrUsernameTaken      = errors.New("username is already taken")
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrUserNotFound       = errors.New("user not found")
 )
 
 type UserService struct {
@@ -26,43 +38,74 @@ func NewUserService(db *mongodb.MongoDBClient) *UserService {
 	}
 }
 
+// EnsureIndexes creates the unique indexes that make registration race-free.
+func (s *UserService) EnsureIndexes(ctx context.Context) error {
+	_, err := s.collection.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "email", Value: 1}}, Options: options.Index().SetUnique(true)},
+		{Keys: bson.D{{Key: "username", Value: 1}}, Options: options.Index().SetUnique(true)},
+	})
+	return err
+}
+
+// normalizeEmail makes email lookups case-insensitive.
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// defaultUsername derives a username from the email's local part.
+func (s *UserService) defaultUsername(email string) string {
+	base, _, _ := strings.Cut(email, "@")
+	if _, err := s.GetUserByUsername(base); errors.Is(err, ErrUserNotFound) {
+		return base
+	}
+	suffix := make([]byte, 2)
+	_, _ = rand.Read(suffix)
+	return base + hex.EncodeToString(suffix)
+}
+
 // RegisterUser creates a new user account
 func (s *UserService) RegisterUser(req models.RegisterRequest) (*models.User, error) {
-	// Check if user already exists
-	existingUser, err := s.GetUserByEmail(req.Email)
-	if err == nil && existingUser != nil {
-		return nil, errors.New("user with this email already exists")
+	email := normalizeEmail(req.Email)
+
+	if _, err := s.GetUserByEmail(email); err == nil {
+		return nil, ErrEmailTaken
 	}
 
-	// Check if username is taken
-	existingUser, err = s.GetUserByUsername(req.Username)
-	if err == nil && existingUser != nil {
-		return nil, errors.New("username is already taken")
+	username := strings.TrimSpace(req.Username)
+	if username == "" {
+		username = s.defaultUsername(email)
+	} else if _, err := s.GetUserByUsername(username); err == nil {
+		return nil, ErrUsernameTaken
 	}
 
-	// Hash password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, errors.New("failed to hash password")
 	}
 
-	// Create user
+	now := time.Now()
 	user := &models.User{
 		ID:        primitive.NewObjectID(),
-		Email:     req.Email,
-		Username:  req.Username,
+		Email:     email,
+		Username:  username,
 		Password:  string(hashedPassword),
 		FirstName: req.FirstName,
 		LastName:  req.LastName,
 		Country:   req.Country,
 		Interests: req.Interests,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		JoinDate:  now.Format("January 2006"),
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
-	// Insert into database
-	_, err = s.collection.InsertOne(context.TODO(), user)
-	if err != nil {
+	// The unique indexes are the source of truth if two registrations race.
+	if _, err = s.collection.InsertOne(context.TODO(), user); err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			if strings.Contains(err.Error(), "username") {
+				return nil, ErrUsernameTaken
+			}
+			return nil, ErrEmailTaken
+		}
 		return nil, errors.New("failed to create user")
 	}
 
@@ -71,15 +114,13 @@ func (s *UserService) RegisterUser(req models.RegisterRequest) (*models.User, er
 
 // AuthenticateUser validates user credentials and returns user if valid
 func (s *UserService) AuthenticateUser(req models.LoginRequest) (*models.User, error) {
-	user, err := s.GetUserByEmail(req.Email)
+	user, err := s.GetUserByEmail(normalizeEmail(req.Email))
 	if err != nil {
-		return nil, errors.New("invalid email or password")
+		return nil, ErrInvalidCredentials
 	}
 
-	// Check password
-	err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password))
-	if err != nil {
-		return nil, errors.New("invalid email or password")
+	if err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+		return nil, ErrInvalidCredentials
 	}
 
 	return user, nil
@@ -96,7 +137,7 @@ func (s *UserService) GetUserByID(userID string) (*models.User, error) {
 	err = s.collection.FindOne(context.TODO(), bson.M{"_id": objectID}).Decode(&user)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
-			return nil, errors.New("user not found")
+			return nil, ErrUserNotFound
 		}
 		return nil, errors.New("failed to retrieve user")
 	}
@@ -110,7 +151,7 @@ func (s *UserService) GetUserByEmail(email string) (*models.User, error) {
 	err := s.collection.FindOne(context.TODO(), bson.M{"email": email}).Decode(&user)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
-			return nil, errors.New("user not found")
+			return nil, ErrUserNotFound
 		}
 		return nil, errors.New("failed to retrieve user")
 	}
@@ -124,7 +165,7 @@ func (s *UserService) GetUserByUsername(username string) (*models.User, error) {
 	err := s.collection.FindOne(context.TODO(), bson.M{"username": username}).Decode(&user)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
-			return nil, errors.New("user not found")
+			return nil, ErrUserNotFound
 		}
 		return nil, errors.New("failed to retrieve user")
 	}
@@ -159,6 +200,15 @@ func (s *UserService) UpdateUserProfile(userID string, req models.UpdateProfileR
 	if req.Avatar != "" {
 		updateDoc["avatar"] = req.Avatar
 	}
+	if req.Bio != "" {
+		updateDoc["bio"] = req.Bio
+	}
+	if req.Location != "" {
+		updateDoc["location"] = req.Location
+	}
+	if req.Preferences != nil {
+		updateDoc["preferences"] = *req.Preferences
+	}
 
 	// Update user
 	_, err = s.collection.UpdateOne(
@@ -187,7 +237,7 @@ func (s *UserService) DeleteUser(userID string) error {
 	}
 
 	if result.DeletedCount == 0 {
-		return errors.New("user not found")
+		return ErrUserNotFound
 	}
 
 	return nil
@@ -255,13 +305,18 @@ func (s *UserService) SearchUsers(query string, limit int) ([]models.UserProfile
 	// Create search filter
 	filter := bson.M{
 		"$or": []bson.M{
-			{"username": bson.M{"$regex": query, "$options": "i"}},
-			{"first_name": bson.M{"$regex": query, "$options": "i"}},
-			{"last_name": bson.M{"$regex": query, "$options": "i"}},
+			{"username": bson.M{"$regex": regexp.QuoteMeta(query), "$options": "i"}},
+			{"first_name": bson.M{"$regex": regexp.QuoteMeta(query), "$options": "i"}},
+			{"last_name": bson.M{"$regex": regexp.QuoteMeta(query), "$options": "i"}},
 		},
 	}
 
-	cursor, err := s.collection.Find(context.TODO(), filter)
+	opts := options.Find()
+	if limit > 0 {
+		opts.SetLimit(int64(limit))
+	}
+
+	cursor, err := s.collection.Find(context.TODO(), filter, opts)
 	if err != nil {
 		return nil, errors.New("failed to search users")
 	}

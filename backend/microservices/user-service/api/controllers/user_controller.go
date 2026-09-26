@@ -1,25 +1,39 @@
 package controllers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"solo-travellers-backend/microservices/user-service/api/models"
 	"solo-travellers-backend/microservices/user-service/api/services"
-	"solo-travellers-backend/shared/rabbitmq"
+	"solo-travellers-backend/shared/auth"
 )
 
 type UserController struct {
-	userService  *services.UserService
-	rabbitClient *rabbitmq.RabbitMQClient
+	userService *services.UserService
+	jwtSecret   string
 }
 
-func NewUserController(userService *services.UserService, rabbitClient *rabbitmq.RabbitMQClient) *UserController {
+func NewUserController(userService *services.UserService, jwtSecret string) *UserController {
 	return &UserController{
-		userService:  userService,
-		rabbitClient: rabbitClient,
+		userService: userService,
+		jwtSecret:   jwtSecret,
 	}
+}
+
+// RegisterRoutes mounts the user endpoints under /api/v1/users. Everything
+// except register and login relies on the gateway having set X-User-ID.
+func (uc *UserController) RegisterRoutes(r *gin.Engine) {
+	users := r.Group("/api/v1/users")
+	users.POST("/register", uc.Register)
+	users.POST("/login", uc.Login)
+	users.GET("/profile", uc.GetProfile)
+	users.PUT("/profile", uc.UpdateProfile)
+	users.DELETE("/profile", uc.DeleteProfile)
+	users.PUT("/password", uc.UpdatePassword)
+	users.GET("/search", uc.SearchUsers)
 }
 
 func (uc *UserController) Register(c *gin.Context) {
@@ -29,17 +43,31 @@ func (uc *UserController) Register(c *gin.Context) {
 		return
 	}
 
-	// Register user using service
 	user, err := uc.userService.RegisterUser(req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(registerStatus(err), gin.H{"error": err.Error()})
+		return
+	}
+
+	token, err := auth.GenerateToken(uc.jwtSecret, user.ID.Hex(), auth.TokenTTL)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
 		return
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
 		"message": "User registered successfully",
-		"user_id": user.ID,
+		"user_id": user.ID.Hex(),
+		"token":   token,
+		"user":    user,
 	})
+}
+
+func registerStatus(err error) int {
+	if errors.Is(err, services.ErrEmailTaken) || errors.Is(err, services.ErrUsernameTaken) {
+		return http.StatusConflict
+	}
+	return http.StatusInternalServerError
 }
 
 func (uc *UserController) Login(c *gin.Context) {
@@ -49,45 +77,48 @@ func (uc *UserController) Login(c *gin.Context) {
 		return
 	}
 
-	// Authenticate user using service
 	user, err := uc.userService.AuthenticateUser(req)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
 
-	// For now, return a mock JWT token
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Login successful",
-		"user_id": user.ID,
-		"token":   "mock_jwt_token_for_" + user.ID.Hex(),
-	})
-}
-
-func (uc *UserController) GetProfile(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	token, err := auth.GenerateToken(uc.jwtSecret, user.ID.Hex(), auth.TokenTTL)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue token"})
 		return
 	}
 
-	// Get user profile using service
-	profile, err := uc.userService.GetUserProfile(userID)
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Login successful",
+		"user_id": user.ID.Hex(),
+		"token":   token,
+		"user":    user,
+	})
+}
+
+// GetProfile returns the authenticated user's own profile.
+func (uc *UserController) GetProfile(c *gin.Context) {
+	userID, ok := requireUserID(c)
+	if !ok {
+		return
+	}
+
+	user, err := uc.userService.GetUserByID(userID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		c.JSON(userStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Profile retrieved successfully",
-		"profile": profile,
+		"user":    user,
 	})
 }
 
 func (uc *UserController) UpdateProfile(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -97,10 +128,9 @@ func (uc *UserController) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	// Update user profile using service
 	user, err := uc.userService.UpdateUserProfile(userID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(userStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -111,37 +141,35 @@ func (uc *UserController) UpdateProfile(c *gin.Context) {
 }
 
 func (uc *UserController) DeleteProfile(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
-	// Delete user using service
-	err := uc.userService.DeleteUser(userID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if err := uc.userService.DeleteUser(userID); err != nil {
+		c.JSON(userStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Profile deleted successfully"})
 }
 
-// Additional methods for user search and password management
 func (uc *UserController) SearchUsers(c *gin.Context) {
+	if _, ok := requireUserID(c); !ok {
+		return
+	}
+
 	query := c.Query("query")
 	if query == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Query parameter is required"})
 		return
 	}
 
-	limitStr := c.DefaultQuery("limit", "10")
 	limit := 10
-	if l, err := strconv.Atoi(limitStr); err == nil {
+	if l, err := strconv.Atoi(c.DefaultQuery("limit", "10")); err == nil {
 		limit = l
 	}
 
-	// Search users using service
 	users, err := uc.userService.SearchUsers(query, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -155,9 +183,8 @@ func (uc *UserController) SearchUsers(c *gin.Context) {
 }
 
 func (uc *UserController) UpdatePassword(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -165,18 +192,32 @@ func (uc *UserController) UpdatePassword(c *gin.Context) {
 		CurrentPassword string `json:"current_password" binding:"required"`
 		NewPassword     string `json:"new_password" binding:"required,min=6"`
 	}
-
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	// Update password using service
-	err := uc.userService.UpdatePassword(userID, req.CurrentPassword, req.NewPassword)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if err := uc.userService.UpdatePassword(userID, req.CurrentPassword, req.NewPassword); err != nil {
+		c.JSON(userStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Password updated successfully"})
+}
+
+func userStatus(err error) int {
+	if errors.Is(err, services.ErrUserNotFound) {
+		return http.StatusNotFound
+	}
+	return http.StatusInternalServerError
+}
+
+// requireUserID returns the user ID set by the gateway, or writes a 401.
+func requireUserID(c *gin.Context) (string, bool) {
+	userID := c.GetHeader(auth.UserIDHeader)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return "", false
+	}
+	return userID, true
 }

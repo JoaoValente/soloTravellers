@@ -8,24 +8,24 @@ import (
 
 // User represents a user in the system
 type User struct {
-	ID          primitive.ObjectID `bson:"_id,omitempty" json:"id"`
-	Email       string             `bson:"email" json:"email"`
-	Username    string             `bson:"username" json:"username"`
-	Password    string             `bson:"password" json:"-"`
-	FirstName   string             `bson:"first_name" json:"first_name"`
-	LastName    string             `bson:"last_name" json:"last_name"`
-	DateOfBirth time.Time          `bson:"date_of_birth" json:"date_of_birth"`
-	Country     string             `bson:"country" json:"country"`
-	Location    string             `bson:"location" json:"location"`
-	Bio         string             `bson:"bio" json:"bio"`
-	ProfilePicture string          `bson:"profile_picture" json:"profile_picture"`
-	JoinDate    string             `bson:"join_date" json:"join_date"`
-	Interests   []string           `bson:"interests" json:"interests"`
-	Avatar      string             `bson:"avatar" json:"avatar"`
-	Stats       UserStats          `bson:"stats" json:"stats"`
-	Preferences UserPreferences    `bson:"preferences" json:"preferences"`
-	CreatedAt   time.Time          `bson:"created_at" json:"created_at"`
-	UpdatedAt   time.Time          `bson:"updated_at" json:"updated_at"`
+	ID             primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	Email          string             `bson:"email" json:"email"`
+	Username       string             `bson:"username" json:"username"`
+	Password       string             `bson:"password" json:"-"`
+	FirstName      string             `bson:"first_name" json:"first_name"`
+	LastName       string             `bson:"last_name" json:"last_name"`
+	DateOfBirth    time.Time          `bson:"date_of_birth" json:"date_of_birth"`
+	Country        string             `bson:"country" json:"country"`
+	Location       string             `bson:"location" json:"location"`
+	Bio            string             `bson:"bio" json:"bio"`
+	ProfilePicture string             `bson:"profile_picture" json:"profile_picture"`
+	JoinDate       string             `bson:"join_date" json:"join_date"`
+	Interests      []string           `bson:"interests" json:"interests"`
+	Avatar         string             `bson:"avatar" json:"avatar"`
+	Stats          UserStats          `bson:"stats" json:"stats"`
+	Preferences    UserPreferences    `bson:"preferences" json:"preferences"`
+	CreatedAt      time.Time          `bson:"created_at" json:"created_at"`
+	UpdatedAt      time.Time          `bson:"updated_at" json:"updated_at"`
 }
 
 // UserProfile represents the public user profile
@@ -42,19 +42,19 @@ type UserProfile struct {
 
 // LoginRequest represents a login request
 type LoginRequest struct {
-	Email    string `json:"email" binding:"required"`
+	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required"`
 }
 
 // RegisterRequest represents a registration request
 type RegisterRequest struct {
-	Email       string   `json:"email" binding:"required"`
-	Username    string   `json:"username" binding:"required"`
-	Password    string   `json:"password" binding:"required"`
-	FirstName   string   `json:"first_name" binding:"required"`
-	LastName    string   `json:"last_name" binding:"required"`
-	Country     string   `json:"country"`
-	Interests   []string `json:"interests"`
+	Email     string   `json:"email" binding:"required,email"`
+	Username  string   `json:"username"` // optional, derived from the email when empty
+	Password  string   `json:"password" binding:"required,min=6"`
+	FirstName string   `json:"first_name" binding:"required"`
+	LastName  string   `json:"last_name" binding:"required"`
+	Country   string   `json:"country"`
+	Interests []string `json:"interests"`
 }
 
 // UpdateProfileRequest represents a profile update request
@@ -64,6 +64,10 @@ type UpdateProfileRequest struct {
 	Country   string   `json:"country"`
 	Interests []string `json:"interests"`
 	Avatar    string   `json:"avatar"`
+	Bio       string   `json:"bio"`
+	Location  string   `json:"location"`
+
+	Preferences *UserPreferences `json:"preferences"`
 }
 
 // UserStats represents user statistics
@@ -78,7 +82,7 @@ type UserStats struct {
 
 // UserPreferences represents user travel preferences
 type UserPreferences struct {
-	TravelStyle  []string `bson:"travel_style" json:"travel_style"`
-	BudgetRange  string   `bson:"budget_range" json:"budget_range"`
-	Interests    []string `bson:"interests" json:"interests"`
+	TravelStyle []string `bson:"travel_style" json:"travel_style"`
+	BudgetRange string   `bson:"budget_range" json:"budget_range"`
+	Interests   []string `bson:"interests" json:"interests"`
 }
