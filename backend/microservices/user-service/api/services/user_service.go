@@ -22,7 +22,7 @@ type UserService struct {
 func NewUserService(db *mongodb.MongoDBClient) *UserService {
 	return &UserService{
 		db:         db,
-		collection: db.Database.Collection("users"),
+		collection: db.GetCollection("users"),
 	}
 }
 
