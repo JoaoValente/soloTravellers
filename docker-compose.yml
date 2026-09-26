@@ -22,16 +22,18 @@ services:
       - "${GATEWAY_PORT:-8080}:8080"
     environment:
       - PORT=8080
-      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
-      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
-      - JWT_SECRET=${JWT_SECRET:-default_jwt_secret}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set (run ./scripts/init.sh or copy .env.example to .env)}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
+      - USER_SERVICE_URL=http://user-service:8081
+      - TRIP_SERVICE_URL=http://trip-service:8082
+      - BOOKING_SERVICE_URL=http://booking-service:8083
+      - AI_SERVICE_URL=http://ai-service:8084
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      rabbitmq:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+      - user-service
+      - trip-service
+      - booking-service
+      - ai-service
     networks:
       - solo-travellers-network
 
@@ -43,12 +45,11 @@ services:
       - "${USER_SERVICE_PORT:-8081}:8081"
     environment:
       - PORT=${USER_SERVICE_PORT:-8081}
-      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - MONGODB_DATABASE=${MONGODB_DATABASE:-solo_travellers}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set (run ./scripts/init.sh or copy .env.example to .env)}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      rabbitmq:
-        condition: service_healthy
       mongodb:
         condition: service_healthy
     networks:
@@ -62,12 +63,10 @@ services:
       - "${TRIP_SERVICE_PORT:-8082}:8082"
     environment:
       - PORT=${TRIP_SERVICE_PORT:-8082}
-      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - MONGODB_DATABASE=${MONGODB_DATABASE:-solo_travellers}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      rabbitmq:
-        condition: service_healthy
       mongodb:
         condition: service_healthy
     networks:
@@ -81,14 +80,12 @@ services:
       - "${BOOKING_SERVICE_PORT:-8083}:8083"
     environment:
       - PORT=${BOOKING_SERVICE_PORT:-8083}
-      - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
+      - MONGODB_DATABASE=${MONGODB_DATABASE:-solo_travellers}
       - OPENTRIPMAP_URL=http://opentripmap:80
       - OVERPASS_URL=http://overpass:80/api/interpreter
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
-      rabbitmq:
-        condition: service_healthy
       mongodb:
         condition: service_healthy
       opentripmap:
