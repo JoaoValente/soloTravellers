@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -28,7 +29,7 @@ func main() {
 		AllowOrigins: cfg.AllowedOrigins,
 		AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders: []string{"Content-Type", "Authorization"},
-		MaxAge:       12 * 60 * 60,
+		MaxAge:       12 * time.Hour,
 	}))
 
 	r.GET("/health", func(c *gin.Context) {
