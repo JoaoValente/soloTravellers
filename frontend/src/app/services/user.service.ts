@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable, BehaviorSubject, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { HttpClient } from '@angular/common/http';
+import { Observable, BehaviorSubject } from 'rxjs';
+import { map, tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
+import { toProfileUpdate, toUser } from '../core/mappers';
 
 export interface User {
   id: string;
@@ -28,109 +29,41 @@ export interface User {
   };
 }
 
-export interface LoginRequest {
-  email: string;
-  password: string;
-}
-
-export interface RegisterRequest {
-  email: string;
-  password: string;
-  firstName: string;
-  lastName: string;
-}
-
 @Injectable({
   providedIn: 'root'
 })
 export class UserService {
   private apiUrl = `${environment.apiUrl}/api/v1/users`;
-  private currentUserSubject = new BehaviorSubject<User | null>(null);
+  private currentUserSubject = new BehaviorSubject<User | null>(this.loadStoredUser());
   public currentUser$ = this.currentUserSubject.asObservable();
 
-  constructor(private http: HttpClient) {
-    // Load user from localStorage if exists
-    const storedUser = localStorage.getItem('currentUser');
-    if (storedUser) {
-      this.currentUserSubject.next(JSON.parse(storedUser));
+  constructor(private http: HttpClient) {}
+
+  private loadStoredUser(): User | null {
+    try {
+      const stored = localStorage.getItem('currentUser');
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
     }
   }
 
-  private getHeaders(): HttpHeaders {
-    const token = localStorage.getItem('authToken');
-    const userId = localStorage.getItem('userId');
-    return new HttpHeaders({
-      'Content-Type': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : '',
-      'X-User-ID': userId || ''
-    });
-  }
-
-  register(userData: RegisterRequest): Observable<any> {
-    return this.http.post(`${this.apiUrl}/register`, userData)
-      .pipe(
-        catchError(error => {
-          console.warn('Backend not available for registration:', error);
-          return of({ 
-            message: 'User registered successfully',
-            user: {
-              id: '1',
-              email: userData.email,
-              firstName: userData.firstName,
-              lastName: userData.lastName
-            }
-          });
-        })
-      );
-  }
-
-  login(credentials: LoginRequest): Observable<any> {
-    return this.http.post(`${this.apiUrl}/login`, credentials)
-      .pipe(
-        catchError(error => {
-          console.warn('Backend not available for login:', error);
-          return of({
-            token: 'local-jwt-token',
-            user: this.getMockUser(),
-            userId: '1'
-          });
-        })
-      );
-  }
-
   getProfile(): Observable<User> {
-    return this.http.get<User>(`${this.apiUrl}/profile`, { headers: this.getHeaders() })
-      .pipe(
-        catchError(error => {
-          console.warn('Backend not available for profile:', error);
-          const currentUser = this.getCurrentUser() || this.getMockUser();
-          return of(currentUser);
-        })
-      );
+    return this.http.get<{ user: unknown }>(`${this.apiUrl}/profile`).pipe(
+      map(response => toUser(response.user)),
+      tap(user => this.setCurrentUser(user))
+    );
   }
 
   updateProfile(userData: Partial<User>): Observable<User> {
-    return this.http.put<User>(`${this.apiUrl}/profile`, userData, { headers: this.getHeaders() })
-      .pipe(
-        catchError(error => {
-          console.warn('Backend not available for profile update:', error);
-          const currentUser = this.getCurrentUser() || this.getMockUser();
-          const updatedUser = { ...currentUser, ...userData };
-          this.setCurrentUser(updatedUser);
-          return of(updatedUser);
-        })
-      );
+    return this.http.put<{ user: unknown }>(`${this.apiUrl}/profile`, toProfileUpdate(userData)).pipe(
+      map(response => toUser(response.user)),
+      tap(user => this.setCurrentUser(user))
+    );
   }
 
-  deleteProfile(): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/profile`, { headers: this.getHeaders() })
-      .pipe(
-        catchError(error => {
-          console.warn('Backend not available for profile deletion:', error);
-          this.logout();
-          return of({ message: 'Profile deleted successfully' });
-        })
-      );
+  deleteProfile(): Observable<unknown> {
+    return this.http.delete(`${this.apiUrl}/profile`).pipe(tap(() => this.logout()));
   }
 
   setCurrentUser(user: User): void {

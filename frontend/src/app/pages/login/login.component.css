@@ -1,0 +1,9 @@
+.login-page {
+  min-height: calc(100vh - 220px);
+  padding: 2rem 1rem;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+}

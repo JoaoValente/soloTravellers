@@ -1,27 +1,33 @@
-import { Component, OnInit } from '@angular/core';
-import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { Component } from '@angular/core';
+import { AsyncPipe } from '@angular/common';
+import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from './services/auth.service';
+import { User, UserService } from './services/user.service';
+import { Observable } from 'rxjs';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AsyncPipe],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
-export class AppComponent implements OnInit {
+export class AppComponent {
   title = 'SoloTravellers';
 
-  constructor(private authService: AuthService) {
-    console.log('AppComponent constructor called');
+  isAuthenticated$: Observable<boolean>;
+  user$: Observable<User | null>;
+
+  constructor(
+    private authService: AuthService,
+    userService: UserService,
+    private router: Router
+  ) {
+    this.isAuthenticated$ = authService.isAuthenticated$;
+    this.user$ = userService.currentUser$;
   }
 
-  ngOnInit() {
-    console.log('AppComponent ngOnInit called');
-    // Check if user is already logged in
-    if (this.authService.isLoggedIn()) {
-      console.log('User is already logged in');
-    } else {
-      console.log('User is not logged in');
-    }
+  logout(): void {
+    this.authService.logout();
+    this.router.navigate(['/login']);
   }
 }

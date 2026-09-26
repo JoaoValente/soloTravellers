@@ -41,21 +41,28 @@
           </a>
         </li>
         <li class="nav-item ms-3">
-          <div class="dropdown">
-            <button class="btn btn-sm glass-effect dropdown-toggle border-0 text-white d-flex align-items-center"
-                    type="button" data-bs-toggle="dropdown">
-              <img src="https://images.unsplash.com/photo-1494790108755-2616b2e3c4d2" 
-                   class="rounded-circle me-2" width="24" height="24" alt="Profile">
-              <span class="d-none d-lg-inline">Sarah</span>
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end glass-effect border-0 mt-2">
-              <li><a class="dropdown-item" href="#"><i class="fas fa-user me-2"></i>My Profile</a></li>
-              <li><a class="dropdown-item" href="#"><i class="fas fa-cog me-2"></i>Settings</a></li>
-              <li><a class="dropdown-item" href="#"><i class="fas fa-question-circle me-2"></i>Help</a></li>
-              <li><hr class="dropdown-divider"></li>
-              <li><a class="dropdown-item text-danger" href="#"><i class="fas fa-sign-out-alt me-2"></i>Logout</a></li>
-            </ul>
-          </div>
+          @if (isAuthenticated$ | async) {
+            <div class="dropdown">
+              <button class="btn btn-sm glass-effect dropdown-toggle border-0 text-white d-flex align-items-center"
+                      type="button" data-bs-toggle="dropdown">
+                <i class="fas fa-user-circle me-2"></i>
+                <span class="d-none d-lg-inline">{{ (user$ | async)?.firstName || 'Account' }}</span>
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end glass-effect border-0 mt-2">
+                <li><a class="dropdown-item" routerLink="/profile"><i class="fas fa-user me-2"></i>My Profile</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                  <button type="button" class="dropdown-item text-danger" (click)="logout()">
+                    <i class="fas fa-sign-out-alt me-2"></i>Logout
+                  </button>
+                </li>
+              </ul>
+            </div>
+          } @else {
+            <a class="btn btn-sm btn-primary-custom" routerLink="/login">
+              <i class="fas fa-sign-in-alt me-2"></i>Sign in
+            </a>
+          }
         </li>
       </ul>
     </div>

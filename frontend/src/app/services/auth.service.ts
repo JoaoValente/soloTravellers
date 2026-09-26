@@ -1,20 +1,22 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, BehaviorSubject, of } from 'rxjs';
-import { tap, catchError } from 'rxjs/operators';
+import { Observable, BehaviorSubject } from 'rxjs';
+import { map, tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
+import { toUser } from '../core/mappers';
 import { User, UserService } from './user.service';
 
-export interface LoginResponse {
-  token: string;
-  user: User;
-  userId: string;
+export interface RegisterData {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
 }
 
-export interface RegisterResponse {
-  message: string;
-  user: User;
-  userId: string;
+interface AuthResponse {
+  token: string;
+  user_id: string;
+  user: unknown;
 }
 
 @Injectable({
@@ -34,68 +36,37 @@ export class AuthService {
     return !!localStorage.getItem('authToken');
   }
 
-  login(email: string, password: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${this.apiUrl}/login`, { email, password })
-      .pipe(
-        tap(response => {
-          this.storeAuthData(response.token, response.user, response.userId);
-        }),
-        catchError(error => {
-          console.warn('Backend not available, using mock login:', error);
-          // Fallback to mock data if backend is not available
-          const mockResponse: LoginResponse = {
-            token: 'local-jwt-token-12345',
-            user: this.userService.getMockUser(),
-            userId: 'local-user-id-12345'
-          };
-          this.storeAuthData(mockResponse.token, mockResponse.user, mockResponse.userId);
-          return of(mockResponse);
-        })
-      );
+  login(email: string, password: string): Observable<User> {
+    return this.http.post<AuthResponse>(`${this.apiUrl}/login`, { email, password })
+      .pipe(map(response => this.storeAuthData(response)));
   }
 
-  register(userData: any): Observable<RegisterResponse> {
-    return this.http.post<RegisterResponse>(`${this.apiUrl}/register`, userData)
-      .pipe(
-        catchError(error => {
-          console.warn('Backend not available, using mock registration:', error);
-          // Fallback to mock data if backend is not available
-          const mockUser = {
-            ...this.userService.getMockUser(),
-            email: userData.email,
-            firstName: userData.firstName,
-            lastName: userData.lastName
-          };
-          
-          const mockResponse: RegisterResponse = {
-            message: 'User registered successfully',
-            user: mockUser,
-            userId: 'local-user-id-12345'
-          };
-          
-          return of(mockResponse);
-        })
-      );
+  /** Creates the account and signs the new user in. */
+  register(userData: RegisterData): Observable<User> {
+    const body = {
+      email: userData.email,
+      password: userData.password,
+      first_name: userData.firstName,
+      last_name: userData.lastName
+    };
+    return this.http.post<AuthResponse>(`${this.apiUrl}/register`, body)
+      .pipe(map(response => this.storeAuthData(response)));
   }
 
   logout(): void {
-    this.clearAuthData();
-  }
-
-  private storeAuthData(token: string, user: User, userId: string): void {
-    localStorage.setItem('authToken', token);
-    localStorage.setItem('userId', userId);
-    localStorage.setItem('currentUser', JSON.stringify(user));
-    this.userService.setCurrentUser(user);
-    this.isAuthenticatedSubject.next(true);
-  }
-
-  private clearAuthData(): void {
     localStorage.removeItem('authToken');
     localStorage.removeItem('userId');
-    localStorage.removeItem('currentUser');
     this.userService.logout();
     this.isAuthenticatedSubject.next(false);
+  }
+
+  private storeAuthData(response: AuthResponse): User {
+    const user = toUser(response.user);
+    localStorage.setItem('authToken', response.token);
+    localStorage.setItem('userId', response.user_id);
+    this.userService.setCurrentUser(user);
+    this.isAuthenticatedSubject.next(true);
+    return user;
   }
 
   isLoggedIn(): boolean {
@@ -111,16 +82,6 @@ export class AuthService {
   }
 
   getCurrentUser(): User | null {
-    const userStr = localStorage.getItem('currentUser');
-    return userStr ? JSON.parse(userStr) : null;
-  }
-
-  // Mock login for development
-  mockLogin(): void {
-    const mockUser = this.userService.getMockUser();
-    const mockToken = 'mock-jwt-token-12345';
-    const mockUserId = 'mock-user-id-12345';
-    
-    this.storeAuthData(mockToken, mockUser, mockUserId);
+    return this.userService.getCurrentUser();
   }
 }

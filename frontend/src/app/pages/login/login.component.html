@@ -1,0 +1,55 @@
+<div class="login-page d-flex align-items-center justify-content-center">
+  <div class="card glass-effect border-0 login-card p-4">
+    <h2 class="fw-bold text-center gradient-text mb-1">
+      {{ mode === 'login' ? 'Welcome back' : 'Create your account' }}
+    </h2>
+    <p class="text-center text-white-50 mb-4">
+      {{ mode === 'login' ? 'Sign in to plan your next solo adventure.' : 'Join SoloTravellers in a few seconds.' }}
+    </p>
+
+    <div *ngIf="error" class="alert alert-danger py-2" role="alert">{{ error }}</div>
+
+    <form (ngSubmit)="submit()" #form="ngForm">
+      <div class="row g-2 mb-3" *ngIf="mode === 'register'">
+        <div class="col-6">
+          <label class="form-label text-white-50" for="firstName">First name</label>
+          <input id="firstName" name="firstName" class="form-control" [(ngModel)]="firstName" required
+                 autocomplete="given-name">
+        </div>
+        <div class="col-6">
+          <label class="form-label text-white-50" for="lastName">Last name</label>
+          <input id="lastName" name="lastName" class="form-control" [(ngModel)]="lastName" required
+                 autocomplete="family-name">
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label text-white-50" for="email">Email</label>
+        <input id="email" name="email" type="email" class="form-control" [(ngModel)]="email" required email
+               autocomplete="email">
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label text-white-50" for="password">Password</label>
+        <input id="password" name="password" type="password" class="form-control" [(ngModel)]="password" required
+               [minlength]="mode === 'register' ? 6 : 1"
+               [attr.autocomplete]="mode === 'login' ? 'current-password' : 'new-password'">
+        <div class="form-text text-white-50" *ngIf="mode === 'register'">At least 6 characters.</div>
+      </div>
+
+      <button type="submit" class="btn btn-primary-custom w-100 py-2" [disabled]="form.invalid || submitting">
+        <span *ngIf="submitting" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+        {{ mode === 'login' ? 'Sign in' : 'Create account' }}
+      </button>
+    </form>
+
+    <p class="text-center text-white-50 mt-4 mb-0">
+      <ng-container *ngIf="mode === 'login'">
+        New here? <a href="#" class="text-white" (click)="setMode('register'); $event.preventDefault()">Create an account</a>
+      </ng-container>
+      <ng-container *ngIf="mode === 'register'">
+        Already have an account? <a href="#" class="text-white" (click)="setMode('login'); $event.preventDefault()">Sign in</a>
+      </ng-container>
+    </p>
+  </div>
+</div>
