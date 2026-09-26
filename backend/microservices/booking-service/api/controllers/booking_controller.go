@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -8,25 +9,36 @@ import (
 	"github.com/gin-gonic/gin"
 	"solo-travellers-backend/microservices/booking-service/api/models"
 	"solo-travellers-backend/microservices/booking-service/api/services"
-	"solo-travellers-backend/shared/rabbitmq"
+	"solo-travellers-backend/shared/auth"
 )
 
 type BookingController struct {
 	bookingService *services.BookingService
-	rabbitClient   *rabbitmq.RabbitMQClient
 }
 
-func NewBookingController(bookingService *services.BookingService, rabbitClient *rabbitmq.RabbitMQClient) *BookingController {
-	return &BookingController{
-		bookingService: bookingService,
-		rabbitClient:   rabbitClient,
-	}
+func NewBookingController(bookingService *services.BookingService) *BookingController {
+	return &BookingController{bookingService: bookingService}
+}
+
+// RegisterRoutes mounts the booking endpoints under /api/v1/bookings. They
+// rely on the gateway having set X-User-ID from the caller's JWT.
+func (bc *BookingController) RegisterRoutes(r *gin.Engine) {
+	bookings := r.Group("/api/v1/bookings")
+	bookings.POST("/hotels", bc.BookHotel)
+	bookings.POST("/hotels/search", bc.SearchHotels)
+	bookings.POST("/restaurants", bc.BookRestaurant)
+	bookings.POST("/restaurants/search", bc.SearchRestaurants)
+	bookings.GET("", bc.GetBookings)
+	bookings.GET("/stats", bc.GetBookingStats)
+	bookings.GET("/trip/:tripId", bc.GetTripBookings)
+	bookings.GET("/:id", bc.GetBooking)
+	bookings.POST("/:id/confirm", bc.ConfirmBooking)
+	bookings.DELETE("/:id", bc.CancelBooking)
 }
 
 func (bc *BookingController) BookHotel(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -39,7 +51,7 @@ func (bc *BookingController) BookHotel(c *gin.Context) {
 	// Create hotel booking using service
 	booking, err := bc.bookingService.CreateHotelBooking(userID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -50,9 +62,8 @@ func (bc *BookingController) BookHotel(c *gin.Context) {
 }
 
 func (bc *BookingController) BookRestaurant(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -65,7 +76,7 @@ func (bc *BookingController) BookRestaurant(c *gin.Context) {
 	// Create restaurant booking using service
 	booking, err := bc.bookingService.CreateRestaurantBooking(userID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -76,9 +87,8 @@ func (bc *BookingController) BookRestaurant(c *gin.Context) {
 }
 
 func (bc *BookingController) GetBookings(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -94,7 +104,7 @@ func (bc *BookingController) GetBookings(c *gin.Context) {
 	// Get bookings using service
 	bookings, err := bc.bookingService.GetUserBookings(userID, bookingType, status, limit, offset)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -106,23 +116,21 @@ func (bc *BookingController) GetBookings(c *gin.Context) {
 
 func (bc *BookingController) GetBooking(c *gin.Context) {
 	bookingID := c.Param("id")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
 	// Get booking using service
 	booking, err := bc.bookingService.GetBookingByID(bookingID)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
 	// Verify ownership
 	if booking.UserID.Hex() != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Unauthorized to access this booking"})
+		c.JSON(http.StatusForbidden, gin.H{"error": services.ErrNotBookingOwner.Error()})
 		return
 	}
 
@@ -134,17 +142,15 @@ func (bc *BookingController) GetBooking(c *gin.Context) {
 
 func (bc *BookingController) CancelBooking(c *gin.Context) {
 	bookingID := c.Param("id")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
 	// Cancel booking using service
 	booking, err := bc.bookingService.CancelBooking(bookingID, userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -186,7 +192,7 @@ func (bc *BookingController) SearchHotels(c *gin.Context) {
 	// Search hotels using service
 	hotels, err := bc.bookingService.SearchHotels(searchQuery.City, checkIn, checkOut, searchQuery.Rooms, searchQuery.Guests)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -220,7 +226,7 @@ func (bc *BookingController) SearchRestaurants(c *gin.Context) {
 	// Search restaurants using service
 	restaurants, err := bc.bookingService.SearchRestaurants(searchQuery.City, reservationDateTime, searchQuery.Guests)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -233,17 +239,15 @@ func (bc *BookingController) SearchRestaurants(c *gin.Context) {
 // Additional methods for booking management
 func (bc *BookingController) GetTripBookings(c *gin.Context) {
 	tripID := c.Param("tripId")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
 	// Get trip bookings using service
 	bookings, err := bc.bookingService.GetTripBookings(tripID, userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -255,17 +259,15 @@ func (bc *BookingController) GetTripBookings(c *gin.Context) {
 
 func (bc *BookingController) ConfirmBooking(c *gin.Context) {
 	bookingID := c.Param("id")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
 	// Confirm booking using service
 	booking, err := bc.bookingService.ConfirmBooking(bookingID, userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -276,16 +278,15 @@ func (bc *BookingController) ConfirmBooking(c *gin.Context) {
 }
 
 func (bc *BookingController) GetBookingStats(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
 	// Get booking statistics using service
 	stats, err := bc.bookingService.GetBookingStats(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(bookingStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -293,4 +294,29 @@ func (bc *BookingController) GetBookingStats(c *gin.Context) {
 		"message": "Booking statistics retrieved successfully",
 		"stats":   stats,
 	})
+}
+
+// bookingStatus maps service errors to HTTP status codes.
+func bookingStatus(err error) int {
+	var inputErr *services.InputError
+	switch {
+	case errors.As(err, &inputErr):
+		return http.StatusBadRequest
+	case errors.Is(err, services.ErrBookingNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, services.ErrNotBookingOwner):
+		return http.StatusForbidden
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// requireUserID returns the user ID set by the gateway, or writes a 401.
+func requireUserID(c *gin.Context) (string, bool) {
+	userID := c.GetHeader(auth.UserIDHeader)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return "", false
+	}
+	return userID, true
 }

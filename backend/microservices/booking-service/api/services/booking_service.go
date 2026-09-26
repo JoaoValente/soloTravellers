@@ -15,6 +15,18 @@ import (
 	"solo-travellers-backend/shared/mongodb"
 )
 
+var (
+	ErrBookingNotFound = errors.New("booking not found")
+	ErrNotBookingOwner = errors.New("you do not own this booking")
+)
+
+// InputError reports a request the client can fix (bad ID, date or status).
+type InputError struct{ msg string }
+
+func (e *InputError) Error() string { return e.msg }
+
+func newInputError(msg string) error { return &InputError{msg: msg} }
+
 type BookingService struct {
 	db         *mongodb.MongoDBClient
 	collection *mongo.Collection
@@ -31,23 +43,23 @@ func NewBookingService(db *mongodb.MongoDBClient) *BookingService {
 func (s *BookingService) CreateHotelBooking(userID string, req models.HotelBookingRequest) (*models.Booking, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Parse dates
 	checkIn, err := time.Parse("2006-01-02", req.CheckIn)
 	if err != nil {
-		return nil, errors.New("invalid check-in date format")
+		return nil, newInputError("invalid check-in date format")
 	}
 
 	checkOut, err := time.Parse("2006-01-02", req.CheckOut)
 	if err != nil {
-		return nil, errors.New("invalid check-out date format")
+		return nil, newInputError("invalid check-out date format")
 	}
 
 	// Validate date logic
 	if checkOut.Before(checkIn) || checkOut.Equal(checkIn) {
-		return nil, errors.New("check-out date must be after check-in date")
+		return nil, newInputError("check-out date must be after check-in date")
 	}
 
 	// Parse trip ID if provided
@@ -55,7 +67,7 @@ func (s *BookingService) CreateHotelBooking(userID string, req models.HotelBooki
 	if req.TripID != "" {
 		tripObjectID, err = primitive.ObjectIDFromHex(req.TripID)
 		if err != nil {
-			return nil, errors.New("invalid trip ID")
+			return nil, newInputError("invalid trip ID")
 		}
 	}
 
@@ -76,7 +88,7 @@ func (s *BookingService) CreateHotelBooking(userID string, req models.HotelBooki
 		Type:               "hotel",
 		ProviderID:         req.HotelID,
 		Provider:           "booking.com", // Default provider
-		Name:               "", // Will be filled from hotel details
+		Name:               "",            // Will be filled from hotel details
 		CheckIn:            checkIn,
 		CheckOut:           checkOut,
 		Guests:             req.Guests,
@@ -102,18 +114,18 @@ func (s *BookingService) CreateHotelBooking(userID string, req models.HotelBooki
 func (s *BookingService) CreateRestaurantBooking(userID string, req models.RestaurantBookingRequest) (*models.Booking, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Parse date and time
 	reservationDateTime, err := time.Parse("2006-01-02T15:04", req.Date+"T"+req.Time)
 	if err != nil {
-		return nil, errors.New("invalid date or time format")
+		return nil, newInputError("invalid date or time format")
 	}
 
 	// Validate reservation is in the future
 	if reservationDateTime.Before(time.Now()) {
-		return nil, errors.New("reservation time must be in the future")
+		return nil, newInputError("reservation time must be in the future")
 	}
 
 	// Parse trip ID if provided
@@ -121,7 +133,7 @@ func (s *BookingService) CreateRestaurantBooking(userID string, req models.Resta
 	if req.TripID != "" {
 		tripObjectID, err = primitive.ObjectIDFromHex(req.TripID)
 		if err != nil {
-			return nil, errors.New("invalid trip ID")
+			return nil, newInputError("invalid trip ID")
 		}
 	}
 
@@ -136,7 +148,7 @@ func (s *BookingService) CreateRestaurantBooking(userID string, req models.Resta
 		Type:               "restaurant",
 		ProviderID:         req.RestaurantID,
 		Provider:           "thefork", // Default provider
-		Name:               "", // Will be filled from restaurant details
+		Name:               "",        // Will be filled from restaurant details
 		ReservationTime:    reservationDateTime,
 		Guests:             req.Guests,
 		SpecialRequests:    req.SpecialRequests,
@@ -161,14 +173,14 @@ func (s *BookingService) CreateRestaurantBooking(userID string, req models.Resta
 func (s *BookingService) GetBookingByID(bookingID string) (*models.Booking, error) {
 	objectID, err := primitive.ObjectIDFromHex(bookingID)
 	if err != nil {
-		return nil, errors.New("invalid booking ID")
+		return nil, newInputError("invalid booking ID")
 	}
 
 	var booking models.Booking
 	err = s.collection.FindOne(context.TODO(), bson.M{"_id": objectID}).Decode(&booking)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
-			return nil, errors.New("booking not found")
+			return nil, ErrBookingNotFound
 		}
 		return nil, errors.New("failed to retrieve booking")
 	}
@@ -180,7 +192,7 @@ func (s *BookingService) GetBookingByID(bookingID string) (*models.Booking, erro
 func (s *BookingService) GetUserBookings(userID string, bookingType string, status string, limit, offset int) ([]models.Booking, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Build filter
@@ -208,7 +220,7 @@ func (s *BookingService) GetUserBookings(userID string, bookingType string, stat
 	}
 	defer cursor.Close(context.TODO())
 
-	var bookings []models.Booking
+	bookings := []models.Booking{} // never nil, so the JSON is [] rather than null
 	err = cursor.All(context.TODO(), &bookings)
 	if err != nil {
 		return nil, errors.New("failed to decode bookings")
@@ -221,12 +233,12 @@ func (s *BookingService) GetUserBookings(userID string, bookingType string, stat
 func (s *BookingService) GetTripBookings(tripID string, userID string) ([]models.Booking, error) {
 	tripObjectID, err := primitive.ObjectIDFromHex(tripID)
 	if err != nil {
-		return nil, errors.New("invalid trip ID")
+		return nil, newInputError("invalid trip ID")
 	}
 
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	filter := bson.M{
@@ -243,7 +255,7 @@ func (s *BookingService) GetTripBookings(tripID string, userID string) ([]models
 	}
 	defer cursor.Close(context.TODO())
 
-	var bookings []models.Booking
+	bookings := []models.Booking{} // never nil, so the JSON is [] rather than null
 	err = cursor.All(context.TODO(), &bookings)
 	if err != nil {
 		return nil, errors.New("failed to decode trip bookings")
@@ -262,11 +274,11 @@ func (s *BookingService) UpdateBookingStatus(bookingID string, userID string, st
 
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	if booking.UserID != userObjectID {
-		return nil, errors.New("unauthorized to update this booking")
+		return nil, ErrNotBookingOwner
 	}
 
 	// Validate status
@@ -279,7 +291,7 @@ func (s *BookingService) UpdateBookingStatus(bookingID string, userID string, st
 		}
 	}
 	if !isValidStatus {
-		return nil, errors.New("invalid booking status")
+		return nil, newInputError("invalid booking status")
 	}
 
 	// Update booking
@@ -320,11 +332,11 @@ func (s *BookingService) DeleteBooking(bookingID string, userID string) error {
 
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return errors.New("invalid user ID")
+		return newInputError("invalid user ID")
 	}
 
 	if booking.UserID != userObjectID {
-		return errors.New("unauthorized to delete this booking")
+		return ErrNotBookingOwner
 	}
 
 	// Delete booking
@@ -335,7 +347,7 @@ func (s *BookingService) DeleteBooking(bookingID string, userID string) error {
 	}
 
 	if result.DeletedCount == 0 {
-		return errors.New("booking not found")
+		return ErrBookingNotFound
 	}
 
 	return nil
@@ -391,7 +403,7 @@ func (s *BookingService) SearchRestaurants(location string, date time.Time, gues
 func (s *BookingService) GetBookingStats(userID string) (map[string]interface{}, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Count bookings by type and status
@@ -420,13 +432,13 @@ func (s *BookingService) GetBookingStats(userID string) (map[string]interface{},
 	}
 
 	stats := map[string]interface{}{
-		"total_bookings":    0,
-		"hotel_bookings":    0,
+		"total_bookings":      0,
+		"hotel_bookings":      0,
 		"restaurant_bookings": 0,
-		"confirmed":         0,
-		"pending":           0,
-		"cancelled":         0,
-		"total_spent":       0.0,
+		"confirmed":           0,
+		"pending":             0,
+		"cancelled":           0,
+		"total_spent":         0.0,
 	}
 
 	totalBookings := 0

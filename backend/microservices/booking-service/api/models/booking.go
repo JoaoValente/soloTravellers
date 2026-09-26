@@ -42,14 +42,14 @@ type Location struct {
 
 // HotelBookingRequest represents a hotel booking request
 type HotelBookingRequest struct {
-	HotelID    string    `json:"hotel_id" binding:"required"`
-	CheckIn    string    `json:"check_in" binding:"required"`
-	CheckOut   string    `json:"check_out" binding:"required"`
-	Rooms      int       `json:"rooms" binding:"required,min=1"`
-	Guests     int       `json:"guests" binding:"required,min=1"`
-	TotalPrice float64   `json:"total_price"`
-	Currency   string    `json:"currency"`
-	TripID     string    `json:"trip_id"`
+	HotelID    string  `json:"hotel_id" binding:"required"`
+	CheckIn    string  `json:"check_in" binding:"required"`
+	CheckOut   string  `json:"check_out" binding:"required"`
+	Rooms      int     `json:"rooms" binding:"required,min=1"`
+	Guests     int     `json:"guests" binding:"required,min=1"`
+	TotalPrice float64 `json:"total_price"`
+	Currency   string  `json:"currency"`
+	TripID     string  `json:"trip_id"`
 }
 
 // RestaurantBookingRequest represents a restaurant booking request
