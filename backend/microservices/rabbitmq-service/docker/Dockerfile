@@ -7,13 +7,18 @@ WORKDIR /app
 COPY go.mod go.sum ./
 
 # Download dependencies
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
 
 # Copy source code
 COPY . .
 
-# Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main ./microservices/rabbitmq-service/api/cmd/
+# Build the application. No -a: that recompiles the whole stdlib and every dependency on
+# each build and exhausts memory when several services build at once. The cache mounts
+# keep compiled dependencies between builds and shared by all the Go services.
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o main ./microservices/rabbitmq-service/api/cmd/
 
 # Final stage
 FROM alpine:latest

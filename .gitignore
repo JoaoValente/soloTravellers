@@ -43,8 +43,6 @@ coverage.out
 *.tgz
 *.tar.gz
 
-# Docker
-.dockerignore
 
 # Temporary files
 tmp/

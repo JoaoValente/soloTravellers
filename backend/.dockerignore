@@ -1,0 +1,6 @@
+**/.git
+**/*.log
+**/node_modules
+# Stale prebuilt binaries committed to the repo
+microservices/gateway-service/gateway
+microservices/rabbitmq-service/rabbitmq-service
