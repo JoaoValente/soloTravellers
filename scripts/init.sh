@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Initialise the whole Solo Travellers project: check prerequisites, create .env,
-# build and start the Docker stack, and pull the Ollama model.
+# build and start the Docker stack, pull the Ollama model, and verify it all works.
 #
-# Usage: ./scripts/init.sh [--minimal] [--skip-models] [--env-only] [--help]
+# Usage: ./scripts/init.sh [--full] [--skip-models] [--env-only] [--help]
 
 set -euo pipefail
 
@@ -13,12 +13,24 @@ cd "$ROOT_DIR"
 # Models pulled into Ollama; override with OLLAMA_MODELS="llama3.1:8b mistral:7b"
 OLLAMA_MODELS="${OLLAMA_MODELS:-llama3.1:8b}"
 
-# --minimal starts only what the app needs. Overpass and OpenRouteService are large
-# and not called by any service yet; OpenRouteService also has no map data configured.
+# By default only what the app needs is started. Overpass, OpenRouteService and Open WebUI
+# are large, no service calls them yet, and OpenRouteService has no map data configured,
+# so they are opt-in with --full.
 INFRA_SERVICES=(mongodb rabbitmq)
-APP_SERVICES=(gateway-service user-service trip-service booking-service ai-service rabbitmq-service frontend ollama mongo-express)
+BUILD_SERVICES=(gateway-service user-service trip-service booking-service ai-service rabbitmq-service frontend)
+APP_SERVICES=("${BUILD_SERVICES[@]}" ollama mongo-express)
 
-MINIMAL=false
+# Docker Desktop's VM is often only a few GB, and building every image at once (five Go
+# compiles, npm and pip) can exhaust it: builds get OOM-killed, or worse, take running
+# databases down with them. Build a couple at a time instead. COMPOSE_BAKE=false makes
+# compose use its own builder, which honours the parallel limit.
+export COMPOSE_BAKE="${COMPOSE_BAKE:-false}"
+export COMPOSE_PARALLEL_LIMIT="${COMPOSE_PARALLEL_LIMIT:-2}"
+
+OLLAMA_PULL_LOG=""
+OLLAMA_PULL_PID=""
+
+FULL=false
 SKIP_MODELS=false
 ENV_ONLY=false
 
@@ -27,8 +39,9 @@ usage() {
 Usage: ./scripts/init.sh [options]
 
 Options:
-  --minimal       Start only the core stack (skips Overpass, OpenRouteService,
-                  the OpenTripMap proxy and Open WebUI)
+  --full          Also start Overpass, OpenRouteService, Open WebUI and the
+                  OpenTripMap proxy (large downloads; nothing uses them yet, and
+                  OpenRouteService has no map data configured)
   --skip-models   Do not pull Ollama models
   --env-only      Only create .env, then exit
   -h, --help      Show this help
@@ -40,7 +53,8 @@ EOF
 
 for arg in "$@"; do
     case "$arg" in
-        --minimal) MINIMAL=true ;;
+        --full) FULL=true ;;
+        --minimal) ;; # the default now; accepted for old scripts
         --skip-models) SKIP_MODELS=true ;;
         --env-only) ENV_ONLY=true ;;
         -h|--help) usage; exit 0 ;;
@@ -48,7 +62,8 @@ for arg in "$@"; do
     esac
 done
 
-log()  { printf '\n==> %s\n' "$*"; }
+START_TIME=$SECONDS
+log()  { printf '\n==> %s (+%ss)\n' "$*" "$((SECONDS - START_TIME))"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -90,54 +105,113 @@ check_prerequisites() {
     command -v node >/dev/null 2>&1 || warn "Node.js not found: only needed to run the frontend outside Docker (Node 18+)"
 }
 
-start_stack() {
-    if $MINIMAL; then
-        log "Starting core stack (--minimal)"
-        # Wait for the healthchecked infra first, then start the apps without re-resolving
-        # depends_on (which would pull in Overpass and OpenRouteService).
-        docker compose up -d --build --wait "${INFRA_SERVICES[@]}"
-        docker compose up -d --build --no-deps "${APP_SERVICES[@]}"
+# Building first, before anything is running, keeps a memory-hungry build from
+# OOM-killing MongoDB or Ollama.
+build_images() {
+    log "Building images"
+    if $FULL; then
+        docker compose build
     else
-        log "Starting full stack (first run downloads several GB of images and map data)"
-        docker compose up -d --build
+        docker compose build "${BUILD_SERVICES[@]}"
     fi
 }
 
-pull_models() {
-    $SKIP_MODELS && { echo "Skipping Ollama models (--skip-models)"; return; }
-
-    log "Pulling Ollama models: $OLLAMA_MODELS"
-    local tries=0
-    until docker compose exec -T ollama ollama list >/dev/null 2>&1; do
-        tries=$((tries + 1))
-        [[ $tries -le 30 ]] || die "Ollama did not become ready. Check: docker compose logs ollama"
-        echo "Waiting for Ollama... ($tries/30)"
-        sleep 2
-    done
-
-    local model
-    for model in $OLLAMA_MODELS; do
-        echo "Pulling $model (this can take a while)"
-        docker compose exec -T ollama ollama pull "$model"
-    done
+start_stack() {
+    if $FULL; then
+        log "Starting full stack (first run downloads several GB of images and map data)"
+        docker compose up -d
+    else
+        log "Starting core stack"
+        # Wait for the healthchecked infra first, then start the apps without re-resolving
+        # depends_on (which would pull in Overpass and OpenRouteService).
+        docker compose up -d --wait "${INFRA_SERVICES[@]}"
+        docker compose up -d --no-deps "${APP_SERVICES[@]}"
+    fi
 }
 
-wait_for_gateway() {
-    log "Waiting for the gateway"
+# The model download is network-bound and the image build is CPU-bound, so run them
+# side by side: start Ollama now, pull in the background, collect the result at the end.
+start_model_pull() {
+    $SKIP_MODELS && return 0
+
+    log "Starting Ollama and pulling models in the background: $OLLAMA_MODELS"
+    docker compose up -d ollama
+
+    OLLAMA_PULL_LOG="$(mktemp -t init-ollama.XXXXXX)"
+    (
+        tries=0
+        until docker compose exec -T ollama ollama list >/dev/null 2>&1; do
+            tries=$((tries + 1))
+            [[ $tries -le 30 ]] || { echo "Ollama did not become ready. Check: docker compose logs ollama"; exit 1; }
+            sleep 2
+        done
+        for model in $OLLAMA_MODELS; do
+            # Skip the registry round trip when the model is already downloaded.
+            if docker compose exec -T ollama ollama list | awk 'NR>1 {print $1}' | grep -qx "$model"; then
+                echo "$model already downloaded"
+            else
+                echo "Pulling $model"
+                docker compose exec -T ollama ollama pull "$model"
+            fi
+        done
+    ) >"$OLLAMA_PULL_LOG" 2>&1 &
+    OLLAMA_PULL_PID=$!
+}
+
+finish_model_pull() {
+    [[ -n "$OLLAMA_PULL_PID" ]] || return 0
+
+    log "Waiting for the model download"
+    if wait "$OLLAMA_PULL_PID"; then
+        tail -n 3 "$OLLAMA_PULL_LOG"
+    else
+        cat "$OLLAMA_PULL_LOG" >&2
+        warn "Model download failed; AI features will return 503 until it succeeds (rerun ./scripts/init.sh)"
+    fi
+    rm -f "$OLLAMA_PULL_LOG"
+}
+
+# Prove the stack works rather than assuming it: the gateway answering /health says
+# nothing about MongoDB or the services behind it. Two public gateway calls exercise
+# gateway -> trip-service -> MongoDB and gateway -> user-service -> MongoDB, and any
+# container that already exited is reported.
+verify_stack() {
+    log "Verifying the stack"
     local port
     port="$(grep -E '^GATEWAY_PORT=' .env 2>/dev/null | cut -d= -f2 || true)"
-    port="${port:-8080}"
+    local api="http://localhost:${port:-8080}/api/v1"
 
-    local tries=0
-    until curl -fsS "http://localhost:${port}/health" >/dev/null 2>&1; do
+    local tries=0 discover login
+    while :; do
+        discover="$(curl -s -o /dev/null -w '%{http_code}' "$api/discover/destinations" || true)"
+        login="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$api/users/login" \
+            -H 'Content-Type: application/json' -d '{"email":"check@example.com","password":"check"}' || true)"
+        [[ "$discover" == 200 && "$login" == 401 ]] && break
         tries=$((tries + 1))
-        if [[ $tries -gt 30 ]]; then
-            warn "Gateway not healthy yet. Check: docker compose logs gateway-service"
-            return
-        fi
+        [[ $tries -le 30 ]] || break
         sleep 2
     done
-    echo "Gateway is healthy"
+
+    # A crashed core service is fatal; a crashed optional extra (--full) is only a warning.
+    local core_exited="" optional_exited="" service
+    for service in $(docker compose ps -a --status exited --status dead --format '{{.Service}}'); do
+        if [[ " ${INFRA_SERVICES[*]} ${APP_SERVICES[*]} " == *" $service "* ]]; then
+            core_exited+="$service "
+        else
+            optional_exited+="$service "
+        fi
+    done
+    [[ -z "$optional_exited" ]] || warn "Optional services not running: $optional_exited(see: docker compose logs <service>)"
+
+    if [[ "$discover" == 200 && "$login" == 401 && -z "$core_exited" ]]; then
+        echo "Gateway, trip service, user service and MongoDB are working"
+        return 0
+    fi
+
+    [[ -z "$core_exited" ]] || warn "Not running: $core_exited(see: docker compose logs <service>)"
+    [[ "$discover" == 200 ]] || warn "GET /discover/destinations returned $discover (expected 200: gateway, trip service, MongoDB)"
+    [[ "$login" == 401 ]] || warn "POST /users/login returned $login (expected 401: gateway, user service, MongoDB)"
+    die "The stack did not come up cleanly"
 }
 
 print_summary() {
@@ -161,7 +235,9 @@ EOF
 setup_env
 $ENV_ONLY && exit 0
 check_prerequisites
+start_model_pull
+build_images
 start_stack
-pull_models
-wait_for_gateway
+finish_model_pull
+verify_stack
 print_summary

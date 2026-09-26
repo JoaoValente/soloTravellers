@@ -9,7 +9,7 @@ Keep this file up to date as work lands.
 
 The request path now works end to end: the Angular app signs users in, the gateway validates the JWT and proxies to the user, trip, booking and AI services over HTTP, and those services use their real service layers against MongoDB. Trips, destination discovery, bookings and AI itineraries return real data.
 
-That path was exercised against a real MongoDB (registration, login, JWT enforcement, trip CRUD and ownership, discovery filters, bookings, CORS, a concurrent-registration race, and itinerary generation against a stubbed Ollama). **Not yet exercised:** the full Docker Compose stack and a real Ollama model (Docker wasn't running), and the UI in a browser (the app builds, but was not clicked through).
+That path was exercised against a real MongoDB (registration, login, JWT enforcement, trip CRUD and ownership, discovery filters, bookings, CORS, a concurrent-registration race, and itinerary generation against a stubbed Ollama). The core Docker Compose stack has also been built, started and verified through the gateway by `scripts/init.sh`. **Not yet exercised:** `--full` (Overpass, OpenRouteService, Open WebUI), a real chat or itinerary from `llama3.1:8b`, and the UI in a browser (the app builds, but was not clicked through).
 
 What's still mock or missing: the map data, the dashboard cards, hotel/restaurant search results, external travel APIs, booking UI, AI chat UI, and CI.
 
@@ -134,10 +134,10 @@ Resolved in this round: message-contract mismatch, no response path, unused serv
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| Docker Compose stack | 🟡 | Config validates; not started end to end. See issue 1 |
-| Per-service Dockerfiles | ✅ | Multi-stage builds |
+| Docker Compose stack | 🟡 | Core stack builds, starts and passes the gateway smoke test. `--full` is untested and ORS is misconfigured (issue 1) |
+| Per-service Dockerfiles | ✅ | Multi-stage builds; Go builds use cache mounts and no `-a` (that flag caused OOM-killed builds); `.dockerignore` files keep `node_modules` out of the build context |
 | `.env.example` | ✅ | `JWT_SECRET` is required; compose refuses to start without it |
-| Project init script (`scripts/init.sh`) | ✅ | Generates `JWT_SECRET`; not run end to end (Docker was down) |
+| Project init script (`scripts/init.sh`) | ✅ | Generates `JWT_SECRET`, builds before starting, pulls the model while building, then verifies gateway → trip/user service → MongoDB. About 45 s on a warm build cache, 6 s when already up. Default is the lean stack; `--full` adds the unused extras |
 | Health check script (`scripts/health-check.sh`) | 🟡 | Wrong OpenTripMap and ORS ports; expects a container prefix |
 | Ollama model setup (`scripts/setup-ollama.sh`) | 🟡 | Hardcodes container name `solo-travellers-ollama-1`; `init.sh` covers this |
 | Go tests | 🟡 | Shared auth, gateway routing and proxy only. User, trip and booking services need a MongoDB for tests (none yet) |
