@@ -1,31 +1,42 @@
 package controllers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"solo-travellers-backend/microservices/trip-service/api/models"
 	"solo-travellers-backend/microservices/trip-service/api/services"
-	"solo-travellers-backend/shared/rabbitmq"
+	"solo-travellers-backend/shared/auth"
 )
 
 type TripController struct {
-	tripService  *services.TripService
-	rabbitClient *rabbitmq.RabbitMQClient
+	tripService *services.TripService
 }
 
-func NewTripController(tripService *services.TripService, rabbitClient *rabbitmq.RabbitMQClient) *TripController {
-	return &TripController{
-		tripService:  tripService,
-		rabbitClient: rabbitClient,
-	}
+func NewTripController(tripService *services.TripService) *TripController {
+	return &TripController{tripService: tripService}
+}
+
+// RegisterRoutes mounts the trip endpoints under /api/v1/trips. They rely on
+// the gateway having set X-User-ID from the caller's JWT.
+func (tc *TripController) RegisterRoutes(r *gin.Engine) {
+	trips := r.Group("/api/v1/trips")
+	trips.POST("", tc.CreateTrip)
+	trips.GET("", tc.GetTrips)
+	trips.GET("/search", tc.SearchTrips)
+	trips.GET("/stats", tc.GetTripStats)
+	trips.GET("/:id", tc.GetTrip)
+	trips.PUT("/:id", tc.UpdateTrip)
+	trips.DELETE("/:id", tc.DeleteTrip)
+	trips.POST("/:id/itinerary", tc.AddItineraryItem)
+	trips.DELETE("/:id/itinerary/:itemId", tc.RemoveItineraryItem)
 }
 
 func (tc *TripController) CreateTrip(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -35,10 +46,9 @@ func (tc *TripController) CreateTrip(c *gin.Context) {
 		return
 	}
 
-	// Create trip using service
 	trip, err := tc.tripService.CreateTrip(userID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -49,24 +59,18 @@ func (tc *TripController) CreateTrip(c *gin.Context) {
 }
 
 func (tc *TripController) GetTrips(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
-	// Get query parameters
 	status := c.Query("status")
-	limitStr := c.DefaultQuery("limit", "10")
-	offsetStr := c.DefaultQuery("offset", "0")
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
 
-	limit, _ := strconv.Atoi(limitStr)
-	offset, _ := strconv.Atoi(offsetStr)
-
-	// Get trips using service
 	trips, err := tc.tripService.GetUserTrips(userID, status, limit, offset)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -77,24 +81,19 @@ func (tc *TripController) GetTrips(c *gin.Context) {
 }
 
 func (tc *TripController) GetTrip(c *gin.Context) {
-	tripID := c.Param("id")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
-	// Get trip using service
-	trip, err := tc.tripService.GetTripByID(tripID)
+	trip, err := tc.tripService.GetTripByID(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
-	// Verify ownership
 	if trip.UserID.Hex() != userID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Unauthorized to access this trip"})
+		c.JSON(http.StatusForbidden, gin.H{"error": services.ErrNotTripOwner.Error()})
 		return
 	}
 
@@ -105,11 +104,8 @@ func (tc *TripController) GetTrip(c *gin.Context) {
 }
 
 func (tc *TripController) UpdateTrip(c *gin.Context) {
-	tripID := c.Param("id")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -119,10 +115,9 @@ func (tc *TripController) UpdateTrip(c *gin.Context) {
 		return
 	}
 
-	// Update trip using service
-	trip, err := tc.tripService.UpdateTrip(tripID, userID, req)
+	trip, err := tc.tripService.UpdateTrip(c.Param("id"), userID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -133,18 +128,13 @@ func (tc *TripController) UpdateTrip(c *gin.Context) {
 }
 
 func (tc *TripController) DeleteTrip(c *gin.Context) {
-	tripID := c.Param("id")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
-	// Delete trip using service
-	err := tc.tripService.DeleteTrip(tripID, userID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if err := tc.tripService.DeleteTrip(c.Param("id"), userID); err != nil {
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -152,11 +142,8 @@ func (tc *TripController) DeleteTrip(c *gin.Context) {
 }
 
 func (tc *TripController) AddItineraryItem(c *gin.Context) {
-	tripID := c.Param("id")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -166,10 +153,9 @@ func (tc *TripController) AddItineraryItem(c *gin.Context) {
 		return
 	}
 
-	// Add itinerary item using service
-	trip, err := tc.tripService.AddItineraryItem(tripID, userID, req)
+	trip, err := tc.tripService.AddItineraryItem(c.Param("id"), userID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -180,19 +166,14 @@ func (tc *TripController) AddItineraryItem(c *gin.Context) {
 }
 
 func (tc *TripController) RemoveItineraryItem(c *gin.Context) {
-	tripID := c.Param("id")
-	itemID := c.Param("itemId")
-	userID := c.GetHeader("X-User-ID")
-	
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
-	// Remove itinerary item using service
-	trip, err := tc.tripService.RemoveItineraryItem(tripID, userID, itemID)
+	trip, err := tc.tripService.RemoveItineraryItem(c.Param("id"), userID, c.Param("itemId"))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -202,66 +183,9 @@ func (tc *TripController) RemoveItineraryItem(c *gin.Context) {
 	})
 }
 
-func (tc *TripController) GetDestinations(c *gin.Context) {
-	message := rabbitmq.Message{
-		Type:    "trip_get_destinations",
-		Payload: map[string]interface{}{},
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get destinations"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "Destinations request sent"})
-}
-
-func (tc *TripController) GetPlacesByCity(c *gin.Context) {
-	city := c.Param("city")
-	
-	message := rabbitmq.Message{
-		Type:    "trip_get_places_by_city",
-		Payload: map[string]string{"city": city},
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get places"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "Places request sent"})
-}
-
-func (tc *TripController) SearchDestinations(c *gin.Context) {
-	var searchRequest struct {
-		Query      string   `json:"query"`
-		Categories []string `json:"categories"`
-		Budget     string   `json:"budget"`
-		Continent  string   `json:"continent"`
-	}
-
-	if err := c.ShouldBindJSON(&searchRequest); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	message := rabbitmq.Message{
-		Type:    "trip_search_destinations",
-		Payload: searchRequest,
-	}
-
-	if err := tc.rabbitClient.PublishMessage("trip_queue", message); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to search destinations"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "Search request sent"})
-}
-
 func (tc *TripController) SearchTrips(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
@@ -271,13 +195,11 @@ func (tc *TripController) SearchTrips(c *gin.Context) {
 		return
 	}
 
-	limitStr := c.DefaultQuery("limit", "10")
-	limit, _ := strconv.Atoi(limitStr)
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
 
-	// Search trips using service
 	trips, err := tc.tripService.SearchTrips(userID, query, limit)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -288,16 +210,14 @@ func (tc *TripController) SearchTrips(c *gin.Context) {
 }
 
 func (tc *TripController) GetTripStats(c *gin.Context) {
-	userID := c.GetHeader("X-User-ID")
-	if userID == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+	userID, ok := requireUserID(c)
+	if !ok {
 		return
 	}
 
-	// Get trip statistics using service
 	stats, err := tc.tripService.GetTripStats(userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(tripStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -305,4 +225,29 @@ func (tc *TripController) GetTripStats(c *gin.Context) {
 		"message": "Trip statistics retrieved successfully",
 		"stats":   stats,
 	})
+}
+
+// tripStatus maps service errors to HTTP status codes.
+func tripStatus(err error) int {
+	var inputErr *services.InputError
+	switch {
+	case errors.As(err, &inputErr):
+		return http.StatusBadRequest
+	case errors.Is(err, services.ErrTripNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, services.ErrNotTripOwner):
+		return http.StatusForbidden
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// requireUserID returns the user ID set by the gateway, or writes a 401.
+func requireUserID(c *gin.Context) (string, bool) {
+	userID := c.GetHeader(auth.UserIDHeader)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID required"})
+		return "", false
+	}
+	return userID, true
 }

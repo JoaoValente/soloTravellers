@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"regexp"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -13,6 +14,18 @@ import (
 	"solo-travellers-backend/microservices/trip-service/api/models"
 	"solo-travellers-backend/shared/mongodb"
 )
+
+var (
+	ErrTripNotFound = errors.New("trip not found")
+	ErrNotTripOwner = errors.New("you do not own this trip")
+)
+
+// InputError reports a request the client can fix (bad ID, date or status).
+type InputError struct{ msg string }
+
+func (e *InputError) Error() string { return e.msg }
+
+func newInputError(msg string) error { return &InputError{msg: msg} }
 
 type TripService struct {
 	db         *mongodb.MongoDBClient
@@ -30,29 +43,34 @@ func NewTripService(db *mongodb.MongoDBClient) *TripService {
 func (s *TripService) CreateTrip(userID string, req models.CreateTripRequest) (*models.Trip, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Parse dates
 	startDate, err := time.Parse("2006-01-02", req.StartDate)
 	if err != nil {
-		return nil, errors.New("invalid start date format")
+		return nil, newInputError("invalid start date format")
 	}
 
 	endDate, err := time.Parse("2006-01-02", req.EndDate)
 	if err != nil {
-		return nil, errors.New("invalid end date format")
+		return nil, newInputError("invalid end date format")
 	}
 
 	// Validate date logic
 	if endDate.Before(startDate) {
-		return nil, errors.New("end date must be after start date")
+		return nil, newInputError("end date must be after start date")
 	}
 
 	// Default currency if not provided
 	currency := req.Currency
 	if currency == "" {
 		currency = "USD"
+	}
+
+	tripType := req.Type
+	if tripType == "" {
+		tripType = "manual"
 	}
 
 	// Create trip
@@ -66,8 +84,11 @@ func (s *TripService) CreateTrip(userID string, req models.CreateTripRequest) (*
 		EndDate:     endDate,
 		Budget:      req.Budget,
 		Currency:    currency,
+		Interests:   req.Interests,
+		TravelStyle: req.TravelStyle,
 		Itinerary:   []models.ItineraryItem{},
 		Status:      "planning",
+		Type:        tripType,
 		Metadata:    req.Metadata,
 		CreatedAt:   time.Now(),
 		UpdatedAt:   time.Now(),
@@ -86,14 +107,14 @@ func (s *TripService) CreateTrip(userID string, req models.CreateTripRequest) (*
 func (s *TripService) GetTripByID(tripID string) (*models.Trip, error) {
 	objectID, err := primitive.ObjectIDFromHex(tripID)
 	if err != nil {
-		return nil, errors.New("invalid trip ID")
+		return nil, newInputError("invalid trip ID")
 	}
 
 	var trip models.Trip
 	err = s.collection.FindOne(context.TODO(), bson.M{"_id": objectID}).Decode(&trip)
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
-			return nil, errors.New("trip not found")
+			return nil, ErrTripNotFound
 		}
 		return nil, errors.New("failed to retrieve trip")
 	}
@@ -105,7 +126,7 @@ func (s *TripService) GetTripByID(tripID string) (*models.Trip, error) {
 func (s *TripService) GetUserTrips(userID string, status string, limit, offset int) ([]models.Trip, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Build filter
@@ -130,7 +151,7 @@ func (s *TripService) GetUserTrips(userID string, status string, limit, offset i
 	}
 	defer cursor.Close(context.TODO())
 
-	var trips []models.Trip
+	trips := []models.Trip{} // never nil, so the JSON is [] rather than null
 	err = cursor.All(context.TODO(), &trips)
 	if err != nil {
 		return nil, errors.New("failed to decode trips")
@@ -149,11 +170,11 @@ func (s *TripService) UpdateTrip(tripID string, userID string, req models.Update
 
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	if trip.UserID != userObjectID {
-		return nil, errors.New("unauthorized to update this trip")
+		return nil, ErrNotTripOwner
 	}
 
 	// Build update document
@@ -173,14 +194,14 @@ func (s *TripService) UpdateTrip(tripID string, userID string, req models.Update
 	if req.StartDate != "" {
 		startDate, err := time.Parse("2006-01-02", req.StartDate)
 		if err != nil {
-			return nil, errors.New("invalid start date format")
+			return nil, newInputError("invalid start date format")
 		}
 		updateDoc["start_date"] = startDate
 	}
 	if req.EndDate != "" {
 		endDate, err := time.Parse("2006-01-02", req.EndDate)
 		if err != nil {
-			return nil, errors.New("invalid end date format")
+			return nil, newInputError("invalid end date format")
 		}
 		updateDoc["end_date"] = endDate
 	}
@@ -192,7 +213,7 @@ func (s *TripService) UpdateTrip(tripID string, userID string, req models.Update
 	}
 	if req.Status != "" {
 		if req.Status != "planning" && req.Status != "confirmed" && req.Status != "completed" {
-			return nil, errors.New("invalid status")
+			return nil, newInputError("invalid status")
 		}
 		updateDoc["status"] = req.Status
 	}
@@ -225,11 +246,11 @@ func (s *TripService) DeleteTrip(tripID string, userID string) error {
 
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return errors.New("invalid user ID")
+		return newInputError("invalid user ID")
 	}
 
 	if trip.UserID != userObjectID {
-		return errors.New("unauthorized to delete this trip")
+		return ErrNotTripOwner
 	}
 
 	// Delete trip
@@ -240,7 +261,7 @@ func (s *TripService) DeleteTrip(tripID string, userID string) error {
 	}
 
 	if result.DeletedCount == 0 {
-		return errors.New("trip not found")
+		return ErrTripNotFound
 	}
 
 	return nil
@@ -256,11 +277,11 @@ func (s *TripService) AddItineraryItem(tripID string, userID string, req models.
 
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	if trip.UserID != userObjectID {
-		return nil, errors.New("unauthorized to modify this trip")
+		return nil, ErrNotTripOwner
 	}
 
 	// Create itinerary item
@@ -302,17 +323,17 @@ func (s *TripService) RemoveItineraryItem(tripID string, userID string, itemID s
 
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	if trip.UserID != userObjectID {
-		return nil, errors.New("unauthorized to modify this trip")
+		return nil, ErrNotTripOwner
 	}
 
 	// Remove from itinerary
 	itemObjectID, err := primitive.ObjectIDFromHex(itemID)
 	if err != nil {
-		return nil, errors.New("invalid item ID")
+		return nil, newInputError("invalid item ID")
 	}
 
 	objectID, _ := primitive.ObjectIDFromHex(tripID)
@@ -333,16 +354,16 @@ func (s *TripService) RemoveItineraryItem(tripID string, userID string, itemID s
 func (s *TripService) SearchTrips(userID string, query string, limit int) ([]models.Trip, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Create search filter
 	filter := bson.M{
 		"user_id": userObjectID,
 		"$or": []bson.M{
-			{"title": bson.M{"$regex": query, "$options": "i"}},
-			{"description": bson.M{"$regex": query, "$options": "i"}},
-			{"destination": bson.M{"$regex": query, "$options": "i"}},
+			{"title": bson.M{"$regex": regexp.QuoteMeta(query), "$options": "i"}},
+			{"description": bson.M{"$regex": regexp.QuoteMeta(query), "$options": "i"}},
+			{"destination": bson.M{"$regex": regexp.QuoteMeta(query), "$options": "i"}},
 		},
 	}
 
@@ -358,7 +379,7 @@ func (s *TripService) SearchTrips(userID string, query string, limit int) ([]mod
 	}
 	defer cursor.Close(context.TODO())
 
-	var trips []models.Trip
+	trips := []models.Trip{}
 	err = cursor.All(context.TODO(), &trips)
 	if err != nil {
 		return nil, errors.New("failed to decode search results")
@@ -371,7 +392,7 @@ func (s *TripService) SearchTrips(userID string, query string, limit int) ([]mod
 func (s *TripService) GetTripStats(userID string) (map[string]interface{}, error) {
 	userObjectID, err := primitive.ObjectIDFromHex(userID)
 	if err != nil {
-		return nil, errors.New("invalid user ID")
+		return nil, newInputError("invalid user ID")
 	}
 
 	// Count trips by status
@@ -397,12 +418,12 @@ func (s *TripService) GetTripStats(userID string) (map[string]interface{}, error
 	}
 
 	stats := map[string]interface{}{
-		"total_trips":     0,
-		"planning":        0,
-		"confirmed":       0,
-		"completed":       0,
-		"total_budget":    0.0,
-		"destinations":    []string{},
+		"total_trips":  0,
+		"planning":     0,
+		"confirmed":    0,
+		"completed":    0,
+		"total_budget": 0.0,
+		"destinations": []string{},
 	}
 
 	totalTrips := 0
