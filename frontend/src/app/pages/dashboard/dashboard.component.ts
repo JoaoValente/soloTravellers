@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { UserService, User } from '../../services/user.service';
 import { ImageService } from '../../services/image.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-dashboard',
@@ -109,8 +110,7 @@ export class DashboardComponent implements OnInit {
         },
         error: (error: any) => {
           console.error('Error loading user data:', error);
-          // Use mock data for development
-          this.user = this.userService.getMockUser();
+          this.user = environment.useMockData ? this.userService.getMockUser() : null;
           this.profileImageUrl = this.imageService.getProfileImage();
           this.isLoading = false;
         }
@@ -127,14 +127,14 @@ export class DashboardComponent implements OnInit {
   }
 
   get visitedCities(): number {
-    return this.user?.stats?.countriesVisited || 5;
+    return this.user?.stats?.countriesVisited ?? 0;
   }
 
   get activeTrips(): number {
-    return this.user?.stats?.tripsCount || 3;
+    return this.user?.stats?.tripsCount ?? 0;
   }
 
   get travelMatches(): number {
-    return this.user?.stats?.connectionsCount || 12;
+    return this.user?.stats?.connectionsCount ?? 0;
   }
 }

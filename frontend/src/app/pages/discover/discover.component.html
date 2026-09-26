@@ -95,6 +95,10 @@
         </div>
       </div>
       
+      <div *ngIf="loadError" class="col-12">
+        <div class="alert alert-warning" role="alert">{{ loadError }}</div>
+      </div>
+
       <!-- Loading spinner -->
       <div *ngIf="loading" class="col-12 text-center">
         <div class="spinner-border text-primary" role="status">
@@ -155,7 +159,7 @@
       </div>
 
       <!-- No results message -->
-      <div class="col-12 text-center" *ngIf="!loading && filteredDestinations.length === 0">
+      <div class="col-12 text-center" *ngIf="!loading && !loadError && filteredDestinations.length === 0">
         <div class="alert alert-info">
           <i class="fas fa-search me-2"></i>
           No destinations found matching your criteria. Try adjusting your filters.

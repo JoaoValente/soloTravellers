@@ -5,6 +5,7 @@ import { AiService, TripPlanRequest, TripPlanResponse, DayPlan, Route, Accommoda
 import { TripService } from '../../services/trip.service';
 import { ImageService } from '../../services/image.service';
 import { MapComponent } from '../map/map.component';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-trip-planner',
@@ -112,13 +113,17 @@ export class TripPlannerComponent implements OnInit {
       },
       error: (error) => {
         console.error('Error generating trip plan:', error);
-        // Fallback to mock data on error
-        this.tripPlan = this.aiService.getMockTripPlan(this.tripRequest.destination, this.tripRequest.duration);
         this.isGenerating = false;
-        this.currentTripId = 'mock_trip_' + Date.now();
-        this.showRouteInfo = true; // Show route info for fallback data too
-        this.loadTripRoutes(); // Also load routes for fallback data
-        alert('Failed to connect to AI service. Showing sample data.');
+
+        if (environment.useMockData) {
+          this.tripPlan = this.aiService.getMockTripPlan(this.tripRequest.destination, this.tripRequest.duration);
+          this.currentTripId = 'mock_trip_' + Date.now();
+          this.showRouteInfo = true;
+          this.loadTripRoutes();
+          alert('Failed to connect to AI service. Showing sample data.');
+        } else {
+          alert(error?.error?.error ?? 'Could not generate a trip plan. Please try again.');
+        }
       }
     });
   }
@@ -247,9 +252,6 @@ export class TripPlannerComponent implements OnInit {
       next: (response) => {
         console.log('Manual trip saved:', response);
         alert(`Trip "${response.title || response.destination}" saved successfully!`);
-        
-        // Create a mock trip plan for display and map loading
-        this.tripPlan = this.aiService.getMockTripPlan(this.tripRequest.destination, this.tripRequest.duration);
         this.loadTripRoutes(); // Load routes when manual trip is saved
         
         // Reset form or navigate to trip view
@@ -257,7 +259,7 @@ export class TripPlannerComponent implements OnInit {
       },
       error: (error) => {
         console.error('Error saving trip:', error);
-        alert('Error saving trip. Please try again.');
+        alert(error?.error?.error ?? 'Error saving trip. Please try again.');
       }
     });
   }

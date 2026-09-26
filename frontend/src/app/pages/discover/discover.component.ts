@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TripService, Destination } from '../../services/trip.service';
 import { ImageService } from '../../services/image.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-discover',
@@ -14,6 +15,7 @@ export class DiscoverComponent implements OnInit {
   destinations: Destination[] = [];
   filteredDestinations: Destination[] = [];
   loading = true;
+  loadError = '';
   
   searchQuery = '';
   selectedCategory = '';
@@ -31,6 +33,7 @@ export class DiscoverComponent implements OnInit {
 
   loadDestinations(): void {
     this.loading = true;
+    this.loadError = '';
     
     // Use real backend service
     this.tripService.getDestinations().subscribe({
@@ -41,8 +44,12 @@ export class DiscoverComponent implements OnInit {
       },
       error: (error) => {
         console.error('Error loading destinations:', error);
-        // Fallback to mock data on error
-        this.destinations = this.tripService.getMockDestinations();
+        if (environment.useMockData) {
+          this.destinations = this.tripService.getMockDestinations();
+        } else {
+          this.destinations = [];
+          this.loadError = 'Could not load destinations. Please try again in a moment.';
+        }
         this.filteredDestinations = [...this.destinations];
         this.loading = false;
       }

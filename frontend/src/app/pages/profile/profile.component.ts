@@ -4,6 +4,7 @@ import { UserService, User } from '../../services/user.service';
 import { ImageService } from '../../services/image.service';
 import { TripService, Trip } from '../../services/trip.service';
 import { MapComponent } from '../../components/map/map.component';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-profile',
@@ -40,14 +41,12 @@ export class ProfileComponent implements OnInit {
         },
         error: (error) => {
           console.error('Error loading user profile:', error);
-          // Fallback to mock data
-          this.user = this.userService.getMockUser();
+          this.user = environment.useMockData ? this.userService.getMockUser() : null;
           this.loading = false;
         }
       });
     } else {
-      // Use mock data if not logged in
-      this.user = this.userService.getMockUser();
+      this.user = environment.useMockData ? this.userService.getMockUser() : null;
       this.loading = false;
     }
   }
@@ -60,8 +59,7 @@ export class ProfileComponent implements OnInit {
       },
       error: (error) => {
         console.error('Error loading trips:', error);
-        // Fallback to mock data
-        this.trips = this.tripService.getMockTrips().slice(0, 3);
+        this.trips = environment.useMockData ? this.tripService.getMockTrips().slice(0, 3) : [];
       }
     });
   }
