@@ -59,9 +59,10 @@ A comprehensive platform for solo travelers to plan trips, connect with others, 
 ```
 
 ### Microservices Communication
-- **API Gateway**: Routes requests to appropriate microservices
-- **Message Queue**: Asynchronous processing via RabbitMQ
+- **API Gateway**: Validates the caller's JWT, then reverse-proxies to the user, trip, booking and AI services over HTTP, passing the user's ID in `X-User-ID`
+- **Services**: Each Go service exposes REST endpoints backed by its own service layer; the AI service is Flask
 - **Database**: Shared MongoDB with service-specific collections
+- **RabbitMQ**: Not on the request path; used only by the queue monitor and the AI service's optional `ai_queue` consumer
 
 ## 🛠️ Technology Stack
 
@@ -251,13 +252,16 @@ solo-travellers/
 ## 🔧 API Endpoints
 
 ### Gateway Service (Port 8080)
-- `GET /health` - Health check
-- `POST /users` - Create user
-- `GET /users/:id` - Get user
-- `POST /trips` - Create trip
-- `GET /trips` - List trips
-- `POST /bookings` - Create booking
-- `POST /ai/chat` - Local AI chat
+All routes are under `/api/v1` and need `Authorization: Bearer <jwt>` unless marked public.
+
+- `GET /health` - Health check (public)
+- `POST /users/register`, `POST /users/login` - Create an account / sign in; both return a JWT (public)
+- `GET|PUT|DELETE /users/profile`, `PUT /users/password`, `GET /users/search`
+- `GET|POST /trips`, `GET|PUT|DELETE /trips/:id`, `POST /trips/:id/itinerary`, `GET /trips/search`, `GET /trips/stats`
+- `GET /discover/destinations`, `POST /discover/search`, `GET /discover/places/:city` (public)
+- `GET|POST /bookings/...` - Hotels, restaurants, search, confirm, cancel, stats
+- `POST /ai/chat`, `POST /ai/generate-itinerary`, `POST /ai/get-recommendations`
+- `GET /map/*` - Still mock data
 
 ### Self-Hosted API Services
 - **OpenTripMap**: Port 5000 - Hotels, POIs, attractions
