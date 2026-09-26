@@ -1,7 +1,10 @@
 import requests
 import json
 import logging
+import time
 from datetime import datetime
+
+import itinerary as itinerary_utils
 
 logger = logging.getLogger(__name__)
 
@@ -9,14 +12,24 @@ class OllamaClient:
     def __init__(self, ollama_url=None):
         self.ollama_url = ollama_url or "http://localhost:11434"
         self.api_url = f"{self.ollama_url}/api"
-        self.enabled = self._check_connection()
         self.default_model = "llama3.1:8b"
-        
+        self._available = False
+        self._last_check = None  # monotonic time of the last check
+
         if self.enabled:
             logger.info(f"Connected to Ollama at {self.ollama_url}")
         else:
-            logger.warning("Ollama not available, using fallback responses")
-    
+            logger.warning("Ollama not available yet, will keep retrying")
+
+    @property
+    def enabled(self):
+        """Whether Ollama is reachable. Re-checked lazily so the service recovers
+        when Ollama starts after it does (as it does under docker compose)."""
+        if not self._available and (self._last_check is None or time.monotonic() - self._last_check > 5):
+            self._available = self._check_connection()
+            self._last_check = time.monotonic()
+        return self._available
+
     def _check_connection(self):
         """Check if Ollama is available"""
         try:
@@ -26,7 +39,8 @@ class OllamaClient:
             logger.warning(f"Ollama connection failed: {e}")
             return False
     
-    def _generate_completion(self, prompt, model=None, max_tokens=400, temperature=0.7):
+    def _generate_completion(self, prompt, model=None, max_tokens=400, temperature=0.7,
+                             json_mode=False, timeout=60):
         """Generate completion using Ollama"""
         if not self.enabled:
             return None
@@ -43,11 +57,13 @@ class OllamaClient:
                     "num_predict": max_tokens
                 }
             }
+            if json_mode:
+                payload["format"] = "json"
             
             response = requests.post(
                 f"{self.api_url}/generate",
                 json=payload,
-                timeout=60
+                timeout=timeout
             )
             
             if response.status_code == 200:
@@ -200,17 +216,41 @@ Provide specific optimization suggestions in a clear, actionable format."""
                 'optimized': False
             }
 
+    def plan_itinerary(self, destination, days, budget, currency, interests, travel_style, start_date=None):
+        """Generate a validated trip plan, or None if Ollama gave no usable answer.
+
+        Retries once because small models occasionally return malformed JSON."""
+        prompt = itinerary_utils.build_itinerary_prompt(destination, days, budget, currency, interests, travel_style)
+        for attempt in range(2):
+            reply = self._generate_completion(prompt, max_tokens=3500, temperature=0.6,
+                                              json_mode=True, timeout=300)
+            plan = itinerary_utils.normalize_plan(itinerary_utils.parse_json(reply), destination, days, budget, start_date)
+            if plan:
+                plan['currency'] = currency
+                return plan
+            logger.warning(f"Unusable itinerary from Ollama (attempt {attempt + 1})")
+        return None
+
+    def recommend(self, location, category, preferences=None):
+        """Return validated recommendations, or None if Ollama gave no usable answer."""
+        prompt = itinerary_utils.build_recommendations_prompt(location, category, preferences or [])
+        reply = self._generate_completion(prompt, max_tokens=1200, temperature=0.7,
+                                          json_mode=True, timeout=180)
+        parsed = itinerary_utils.parse_json(reply)
+        recommendations = itinerary_utils.normalize_recommendations(parsed.get('recommendations') if parsed else None)
+        return recommendations or None
+
     def _generate_fallback_response(self, message):
         """Generate fallback response when AI is not available"""
         message_lower = message.lower()
         
         keywords_responses = {
-            ['hotel', 'accommodation', 'stay', 'lodge']: "I can help you find great accommodations! For solo travelers, I recommend looking for well-reviewed hostels, boutique hotels, or guesthouses in safe neighborhoods. What's your destination and budget range?",
-            ['restaurant', 'food', 'dining', 'eat']: "Food is one of the best parts of solo travel! I'd suggest trying local markets, food tours, and restaurants with communal seating. What cuisine are you interested in and which city will you be visiting?",
-            ['itinerary', 'plan', 'schedule', 'route']: "I love helping with trip planning! For a great solo itinerary, I need to know your destination, travel dates, interests (culture, nature, food, etc.), and budget. This helps me create a personalized plan just for you!",
-            ['budget', 'cost', 'price', 'money']: "Budget planning is crucial for solo travel! I can help you estimate costs for accommodation, food, activities, and transportation. What's your destination and how many days are you planning to travel?",
-            ['safety', 'safe', 'security']: "Solo travel safety is important! I recommend staying in well-lit areas, keeping copies of important documents, staying connected with family/friends, and trusting your instincts. Which destination are you concerned about?",
-            ['activity', 'things to do', 'attractions']: "There are so many solo-friendly activities! Museums, walking tours, cooking classes, and outdoor activities are great options. What type of experiences interest you most?"
+            ('hotel', 'accommodation', 'stay', 'lodge'): "I can help you find great accommodations! For solo travelers, I recommend looking for well-reviewed hostels, boutique hotels, or guesthouses in safe neighborhoods. What's your destination and budget range?",
+            ('restaurant', 'food', 'dining', 'eat'): "Food is one of the best parts of solo travel! I'd suggest trying local markets, food tours, and restaurants with communal seating. What cuisine are you interested in and which city will you be visiting?",
+            ('itinerary', 'plan', 'schedule', 'route'): "I love helping with trip planning! For a great solo itinerary, I need to know your destination, travel dates, interests (culture, nature, food, etc.), and budget. This helps me create a personalized plan just for you!",
+            ('budget', 'cost', 'price', 'money'): "Budget planning is crucial for solo travel! I can help you estimate costs for accommodation, food, activities, and transportation. What's your destination and how many days are you planning to travel?",
+            ('safety', 'safe', 'security'): "Solo travel safety is important! I recommend staying in well-lit areas, keeping copies of important documents, staying connected with family/friends, and trusting your instincts. Which destination are you concerned about?",
+            ('activity', 'things to do', 'attractions'): "There are so many solo-friendly activities! Museums, walking tours, cooking classes, and outdoor activities are great options. What type of experiences interest you most?"
         }
         
         for keywords, response in keywords_responses.items():

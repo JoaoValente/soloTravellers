@@ -13,6 +13,7 @@ import sys
 from ollama_client import OllamaClient
 from database import DatabaseClient
 from rabbitmq_client import RabbitMQClient
+import itinerary as itinerary_utils
 
 # Load environment variables
 load_dotenv()
@@ -35,9 +36,14 @@ class AIService:
         mongodb_uri = os.getenv('MONGODB_URI', 'mongodb://localhost:27017')
         self.db_client = DatabaseClient(mongodb_uri)
         
-        # Setup RabbitMQ client
+        # Setup RabbitMQ client. The HTTP API does not need it, so a broker outage
+        # must not stop the service from starting.
         rabbitmq_uri = os.getenv('RABBITMQ_URI', 'amqp://guest:guest@localhost:5672/')
-        self.rabbitmq_client = RabbitMQClient(rabbitmq_uri)
+        try:
+            self.rabbitmq_client = RabbitMQClient(rabbitmq_uri)
+        except Exception as e:
+            logger.warning(f"RabbitMQ unavailable, queue consumer disabled: {e}")
+            self.rabbitmq_client = None
         
         # Setup Ollama client
         ollama_url = os.getenv('OLLAMA_URL', 'http://localhost:11434')
@@ -81,6 +87,9 @@ class AIService:
             except Exception as e:
                 logger.error(f"Error processing message: {e}")
         
+        if self.rabbitmq_client is None:
+            logger.warning("No RabbitMQ connection, not consuming ai_queue")
+            return
         self.rabbitmq_client.start_consuming('ai_queue', callback)
 
     def handle_chat_message(self, data):
@@ -195,26 +204,113 @@ def health_check():
         'timestamp': datetime.utcnow().isoformat()
     })
 
+def current_user_id():
+    """The authenticated user's ID, set by the gateway after it validates the JWT."""
+    return request.headers.get('X-User-ID')
+
+
+def save_quietly(save, *args, **kwargs):
+    """Persisting history must never fail the request the user is waiting on."""
+    try:
+        save(*args, **kwargs)
+    except Exception as e:
+        logger.error(f"Failed to persist AI result: {e}")
+
+
+def model_unavailable():
+    return jsonify({'error': 'The AI model is not available right now, please try again shortly'}), 503
+
+
 @app.route('/chat', methods=['POST'])
 def chat():
-    """Direct chat endpoint (for testing)"""
-    data = request.get_json()
-    
-    if not data or 'message' not in data:
+    """Travel assistant chat."""
+    data = request.get_json(silent=True)
+
+    if not data or not str(data.get('message', '')).strip():
         return jsonify({'error': 'Message is required'}), 400
-    
-    response = ai_service.ollama_client.generate_travel_response(data['message'], data.get('context'))
-    
+
+    message = str(data['message']).strip()[:2000]
+    model_available = ai_service.ollama_client.enabled
+    response = ai_service.ollama_client.generate_travel_response(message, data.get('context'))
+
+    user_id = current_user_id()
+    if user_id and model_available:
+        save_quietly(ai_service.db_client.save_chat_message,
+                     user_id=user_id, message=message, response=response,
+                     message_type=data.get('type', 'general'),
+                     context=data.get('context', {}), trip_id=data.get('trip_id') or None)
+
     return jsonify({
         'response': response,
+        # Canned answers are used when Ollama is unreachable; let clients tell.
+        'source': 'model' if model_available else 'fallback',
         'timestamp': datetime.utcnow().isoformat()
     })
+
+
+@app.route('/generate-itinerary', methods=['POST'])
+def generate_itinerary():
+    """Generate a day-by-day itinerary. Body and response follow the frontend's
+    TripPlanRequest / TripPlanResponse types."""
+    data = request.get_json(silent=True) or {}
+
+    destination = itinerary_utils.clean_text(data.get('destination'))
+    if not destination:
+        return jsonify({'error': 'Destination is required'}), 400
+
+    days = itinerary_utils.resolve_duration(data.get('duration'), data.get('startDate'), data.get('endDate'))
+    budget = itinerary_utils.to_number(data.get('budgetAmount'), itinerary_utils.to_number(data.get('budget'), 1000.0)) or 1000.0
+    currency = itinerary_utils.clean_text(data.get('budgetCurrency'), 3).upper() or 'USD'
+    interests = itinerary_utils.clean_list(data.get('interests'))
+    travel_style = itinerary_utils.clean_text(data.get('travelStyle'), 30)
+
+    if not ai_service.ollama_client.enabled:
+        return model_unavailable()
+
+    plan = ai_service.ollama_client.plan_itinerary(destination, days, budget, currency, interests,
+                                                   travel_style, data.get('startDate'))
+    if plan is None:
+        return jsonify({'error': 'The AI model returned an unusable plan, please try again'}), 502
+
+    user_id = current_user_id()
+    if user_id:
+        save_quietly(ai_service.db_client.save_trip_suggestion,
+                     user_id=user_id, destination=destination, duration=plan['duration'], budget=budget,
+                     interests=interests, itinerary=plan['itinerary'], reasoning='')
+
+    return jsonify(plan)
+
+
+@app.route('/get-recommendations', methods=['POST'])
+def get_recommendations():
+    """Recommend places for a location and category."""
+    data = request.get_json(silent=True) or {}
+
+    location = itinerary_utils.clean_text(data.get('location') or data.get('destination'))
+    if not location:
+        return jsonify({'error': 'Location is required'}), 400
+    category = itinerary_utils.clean_text(data.get('category'), 40) or 'things to do'
+    preferences = itinerary_utils.clean_list(data.get('interests') or data.get('preferences'))
+
+    if not ai_service.ollama_client.enabled:
+        return model_unavailable()
+
+    recommendations = ai_service.ollama_client.recommend(location, category, preferences)
+    if recommendations is None:
+        return jsonify({'error': 'The AI model returned no usable recommendations, please try again'}), 502
+
+    user_id = current_user_id()
+    if user_id:
+        save_quietly(ai_service.db_client.save_recommendations, user_id, location, category, recommendations)
+
+    return jsonify({'recommendations': recommendations})
+
 
 def signal_handler(sig, frame):
     """Handle shutdown signals"""
     logger.info('Shutting down AI service...')
     try:
-        if ai_service and hasattr(ai_service, 'rabbitmq_client'):
+        if ai_service and getattr(ai_service, 'rabbitmq_client', None):
             ai_service.rabbitmq_client.close()
         if ai_service and hasattr(ai_service, 'db_client'):
             ai_service.db_client.close()
