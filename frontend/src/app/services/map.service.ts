@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 
@@ -102,33 +102,22 @@ export class MapService {
 
   constructor(private http: HttpClient) { }
 
-  private getHeaders(): HttpHeaders {
-    const token = localStorage.getItem('authToken');
-    const userId = localStorage.getItem('userId');
-    return new HttpHeaders({
-      'Content-Type': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : '',
-      'X-User-ID': userId || 'mock-user-1'
-    });
-  }
-
   getMapConfig(): Observable<MapConfig> {
-    return this.http.get<MapConfig>(`${this.apiUrl}/config`, { headers: this.getHeaders() });
+    return this.http.get<MapConfig>(`${this.apiUrl}/config`);
   }
 
   geocodeLocation(query: string): Observable<GeocodingResult[]> {
     return this.http.get<GeocodingResult[]>(`${this.apiUrl}/geocode`, {
-      headers: this.getHeaders(),
       params: { q: query }
     });
   }
 
   getTripMapData(tripId: string): Observable<TripMapData> {
-    return this.http.get<TripMapData>(`${this.apiUrl}/trips/${tripId}`, { headers: this.getHeaders() });
+    return this.http.get<TripMapData>(`${this.apiUrl}/trips/${tripId}`);
   }
 
   getUserMapOverview(): Observable<UserMapData> {
-    return this.http.get<UserMapData>(`${this.apiUrl}/overview`, { headers: this.getHeaders() });
+    return this.http.get<UserMapData>(`${this.apiUrl}/overview`);
   }
 
   createTripMap(tripId: string, tripName: string, destinations: string[]): Observable<TripMapData> {
@@ -136,11 +125,11 @@ export class MapService {
       tripId,
       tripName,
       destinations
-    }, { headers: this.getHeaders() });
+    });
   }
 
   updateMarker(markerId: string, marker: MapMarker): Observable<MapMarker> {
-    return this.http.put<MapMarker>(`${this.apiUrl}/markers/${markerId}`, marker, { headers: this.getHeaders() });
+    return this.http.put<MapMarker>(`${this.apiUrl}/markers/${markerId}`, marker);
   }
 
   // Mock data methods for fallback

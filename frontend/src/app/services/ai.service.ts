@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 
 export interface TripPlanRequest {
@@ -124,26 +125,17 @@ export class AiService {
 
   constructor(private http: HttpClient) { }
 
-  private getHeaders(): HttpHeaders {
-    const token = localStorage.getItem('authToken');
-    const userId = localStorage.getItem('userId');
-    return new HttpHeaders({
-      'Content-Type': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : '',
-      'X-User-ID': userId || ''
-    });
-  }
-
   generateTripPlan(request: TripPlanRequest): Observable<TripPlanResponse> {
-    return this.http.post<TripPlanResponse>(`${this.apiUrl}/generate-itinerary`, request, { headers: this.getHeaders() });
+    return this.http.post<TripPlanResponse>(`${this.apiUrl}/generate-itinerary`, request);
   }
 
   getDestinationRecommendations(preferences: any): Observable<Recommendation[]> {
-    return this.http.post<Recommendation[]>(`${this.apiUrl}/get-recommendations`, preferences, { headers: this.getHeaders() });
+    return this.http.post<{ recommendations: Recommendation[] }>(`${this.apiUrl}/get-recommendations`, preferences)
+      .pipe(map(response => response.recommendations));
   }
 
   getRouteInfo(tripData: any): Observable<any> {
-    return this.http.post<any>(`${this.apiUrl}/get-route-info`, tripData, { headers: this.getHeaders() });
+    return this.http.post<any>(`${this.apiUrl}/get-route-info`, tripData);
   }
 
   chat(message: string, context?: any, tripId?: string): Observable<any> {
@@ -153,7 +145,7 @@ export class AiService {
       context: context || {},
       trip_id: tripId || ''
     };
-    return this.http.post<any>(`${this.apiUrl}/chat`, chatPayload, { headers: this.getHeaders() });
+    return this.http.post<any>(`${this.apiUrl}/chat`, chatPayload);
   }
 
   // Mock data for development

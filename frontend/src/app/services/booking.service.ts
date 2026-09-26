@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 
@@ -42,34 +42,24 @@ export class BookingService {
 
   constructor(private http: HttpClient) { }
 
-  private getHeaders(): HttpHeaders {
-    const token = localStorage.getItem('authToken');
-    const userId = localStorage.getItem('userId');
-    return new HttpHeaders({
-      'Content-Type': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : '',
-      'X-User-ID': userId || ''
-    });
-  }
-
   bookHotel(hotelData: BookingRequest): Observable<Booking> {
-    return this.http.post<Booking>(`${this.apiUrl}/hotels`, hotelData, { headers: this.getHeaders() });
+    return this.http.post<Booking>(`${this.apiUrl}/hotels`, hotelData);
   }
 
   bookRestaurant(restaurantData: BookingRequest): Observable<Booking> {
-    return this.http.post<Booking>(`${this.apiUrl}/restaurants`, restaurantData, { headers: this.getHeaders() });
+    return this.http.post<Booking>(`${this.apiUrl}/restaurants`, restaurantData);
   }
 
   getBookings(): Observable<Booking[]> {
-    return this.http.get<Booking[]>(this.apiUrl, { headers: this.getHeaders() });
+    return this.http.get<Booking[]>(this.apiUrl);
   }
 
   getBooking(id: string): Observable<Booking> {
-    return this.http.get<Booking>(`${this.apiUrl}/${id}`, { headers: this.getHeaders() });
+    return this.http.get<Booking>(`${this.apiUrl}/${id}`);
   }
 
   cancelBooking(id: string): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/${id}`, { headers: this.getHeaders() });
+    return this.http.delete(`${this.apiUrl}/${id}`);
   }
 
   // Mock data for development

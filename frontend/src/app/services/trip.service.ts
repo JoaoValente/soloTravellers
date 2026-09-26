@@ -1,7 +1,9 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
+import { toDestination, toTrip } from '../core/mappers';
 
 export interface Trip {
   id: string;
@@ -58,50 +60,46 @@ export class TripService {
 
   constructor(private http: HttpClient) { }
 
-  private getHeaders(): HttpHeaders {
-    const token = localStorage.getItem('authToken');
-    const userId = localStorage.getItem('userId');
-    return new HttpHeaders({
-      'Content-Type': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : '',
-      'X-User-ID': userId || ''
-    });
-  }
-
   getTrips(): Observable<Trip[]> {
-    return this.http.get<Trip[]>(this.apiUrl, { headers: this.getHeaders() });
+    return this.http.get<{ trips: unknown[] }>(this.apiUrl)
+      .pipe(map(response => response.trips.map(toTrip)));
   }
 
   getTrip(id: string): Observable<Trip> {
-    return this.http.get<Trip>(`${this.apiUrl}/${id}`, { headers: this.getHeaders() });
-  }
-
-  createTrip(trip: Partial<Trip>): Observable<Trip> {
-    return this.http.post<Trip>(this.apiUrl, trip, { headers: this.getHeaders() });
+    return this.http.get<{ trip: unknown }>(`${this.apiUrl}/${id}`)
+      .pipe(map(response => toTrip(response.trip)));
   }
 
   updateTrip(id: string, trip: Partial<Trip>): Observable<Trip> {
-    return this.http.put<Trip>(`${this.apiUrl}/${id}`, trip, { headers: this.getHeaders() });
+    const body = {
+      title: trip.title,
+      description: trip.description,
+      destination: trip.destination,
+      start_date: trip.startDate,
+      end_date: trip.endDate,
+      budget: trip.budget
+    };
+    return this.http.put<{ trip: unknown }>(`${this.apiUrl}/${id}`, body)
+      .pipe(map(response => toTrip(response.trip)));
   }
 
-  deleteTrip(id: string): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/${id}`, { headers: this.getHeaders() });
+  deleteTrip(id: string): Observable<unknown> {
+    return this.http.delete(`${this.apiUrl}/${id}`);
   }
 
   getDestinations(): Observable<Destination[]> {
-    return this.http.get<Destination[]>(`${this.discoverApiUrl}/destinations`, { headers: this.getHeaders() });
+    return this.http.get<{ destinations: unknown[] }>(`${this.discoverApiUrl}/destinations`)
+      .pipe(map(response => response.destinations.map(toDestination)));
   }
 
-  searchDestinations(query: string, filters?: any): Observable<Destination[]> {
-    const searchPayload = {
-      query: query,
-      filters: filters || {}
-    };
-    return this.http.post<Destination[]>(`${this.discoverApiUrl}/search`, searchPayload, { headers: this.getHeaders() });
+  searchDestinations(query: string, filters?: { category?: string; budget?: string; region?: string }): Observable<Destination[]> {
+    return this.http.post<{ destinations: unknown[] }>(`${this.discoverApiUrl}/search`, { query, filters: filters || {} })
+      .pipe(map(response => response.destinations.map(toDestination)));
   }
 
   getPlacesByCity(city: string): Observable<any[]> {
-    return this.http.get<any[]>(`${this.discoverApiUrl}/places/${city}`, { headers: this.getHeaders() });
+    return this.http.get<{ places: any[] }>(`${this.discoverApiUrl}/places/${encodeURIComponent(city)}`)
+      .pipe(map(response => response.places));
   }
 
   // Mock data for development
@@ -193,25 +191,36 @@ export class TripService {
     ];
   }
 
-  createTripFromPlan(tripPlan: any): Observable<any> {
-    // Convert TripPlanRequest to the format expected by the backend
+  /** Saves a planner form as a trip. The optional planner sections are kept in metadata. */
+  createTripFromPlan(tripPlan: any): Observable<Trip> {
+    const startDate = tripPlan.startDate || new Date().toISOString().slice(0, 10);
+    const endDate = tripPlan.endDate || this.addDays(startDate, Math.max((tripPlan.duration || 1) - 1, 0));
+
     const tripData = {
       title: tripPlan.destination + ' Trip',
       destination: tripPlan.destination,
-      start_date: tripPlan.startDate,
-      end_date: tripPlan.endDate,
-      budget: typeof tripPlan.budget === 'number' ? tripPlan.budget : tripPlan.budgetAmount,
-      budget_amount: tripPlan.budgetAmount,
-      budget_currency: tripPlan.budgetCurrency || 'USD',
+      start_date: startDate,
+      end_date: endDate,
+      budget: tripPlan.budgetAmount ?? (typeof tripPlan.budget === 'number' ? tripPlan.budget : 0),
+      currency: tripPlan.budgetCurrency || 'USD',
       interests: tripPlan.interests || [],
       travel_style: tripPlan.travelStyle || 'cultural',
       type: 'manual',
-      routes: tripPlan.routes || [],
-      accommodations: tripPlan.accommodations || [],
-      restaurants: tripPlan.restaurants || [],
-      activities: tripPlan.activities || []
+      metadata: {
+        routes: tripPlan.routes || [],
+        accommodations: tripPlan.accommodations || [],
+        restaurants: tripPlan.restaurants || [],
+        activities: tripPlan.activities || []
+      }
     };
 
-    return this.http.post<any>(this.apiUrl, tripData, { headers: this.getHeaders() });
+    return this.http.post<{ trip: unknown }>(this.apiUrl, tripData)
+      .pipe(map(response => toTrip(response.trip)));
+  }
+
+  private addDays(isoDate: string, days: number): string {
+    const date = new Date(`${isoDate}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
   }
 }
