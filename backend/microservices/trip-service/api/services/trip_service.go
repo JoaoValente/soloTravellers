@@ -73,6 +73,11 @@ func (s *TripService) CreateTrip(userID string, req models.CreateTripRequest) (*
 		tripType = "manual"
 	}
 
+	itinerary, err := newItineraryItems(req.Itinerary)
+	if err != nil {
+		return nil, err
+	}
+
 	// Create trip
 	trip := &models.Trip{
 		ID:          primitive.NewObjectID(),
@@ -86,7 +91,7 @@ func (s *TripService) CreateTrip(userID string, req models.CreateTripRequest) (*
 		Currency:    currency,
 		Interests:   req.Interests,
 		TravelStyle: req.TravelStyle,
-		Itinerary:   []models.ItineraryItem{},
+		Itinerary:   itinerary,
 		Status:      "planning",
 		Type:        tripType,
 		Metadata:    req.Metadata,
@@ -101,6 +106,39 @@ func (s *TripService) CreateTrip(userID string, req models.CreateTripRequest) (*
 	}
 
 	return trip, nil
+}
+
+// maxItineraryItems caps how many items one create request may carry.
+const maxItineraryItems = 200
+
+// newItineraryItems validates and converts itinerary items sent with a new trip.
+func newItineraryItems(reqs []models.AddItineraryItemRequest) ([]models.ItineraryItem, error) {
+	if len(reqs) > maxItineraryItems {
+		return nil, newInputError("too many itinerary items")
+	}
+	items := make([]models.ItineraryItem, 0, len(reqs))
+	now := time.Now()
+	for _, req := range reqs {
+		if req.Day < 1 {
+			return nil, newInputError("itinerary item day must be 1 or more")
+		}
+		if req.Title == "" {
+			return nil, newInputError("itinerary item title is required")
+		}
+		items = append(items, models.ItineraryItem{
+			ID:          primitive.NewObjectID(),
+			Day:         req.Day,
+			Time:        req.Time,
+			Title:       req.Title,
+			Description: req.Description,
+			Location:    req.Location,
+			Category:    req.Category,
+			Cost:        req.Cost,
+			Duration:    req.Duration,
+			CreatedAt:   now,
+		})
+	}
+	return items, nil
 }
 
 // GetTripByID retrieves a trip by ID
@@ -185,8 +223,8 @@ func (s *TripService) UpdateTrip(tripID string, userID string, req models.Update
 	if req.Title != "" {
 		updateDoc["title"] = req.Title
 	}
-	if req.Description != "" {
-		updateDoc["description"] = req.Description
+	if req.Description != nil {
+		updateDoc["description"] = *req.Description
 	}
 	if req.Destination != "" {
 		updateDoc["destination"] = req.Destination
@@ -205,14 +243,27 @@ func (s *TripService) UpdateTrip(tripID string, userID string, req models.Update
 		}
 		updateDoc["end_date"] = endDate
 	}
-	if req.Budget > 0 {
-		updateDoc["budget"] = req.Budget
+	newStart, newEnd := trip.StartDate, trip.EndDate
+	if v, ok := updateDoc["start_date"].(time.Time); ok {
+		newStart = v
+	}
+	if v, ok := updateDoc["end_date"].(time.Time); ok {
+		newEnd = v
+	}
+	if newEnd.Before(newStart) {
+		return nil, newInputError("end date must be after start date")
+	}
+	if req.Budget != nil {
+		if *req.Budget < 0 {
+			return nil, newInputError("budget cannot be negative")
+		}
+		updateDoc["budget"] = *req.Budget
 	}
 	if req.Currency != "" {
 		updateDoc["currency"] = req.Currency
 	}
 	if req.Status != "" {
-		if req.Status != "planning" && req.Status != "confirmed" && req.Status != "completed" {
+		if req.Status != "planning" && req.Status != "confirmed" && req.Status != "completed" && req.Status != "cancelled" {
 			return nil, newInputError("invalid status")
 		}
 		updateDoc["status"] = req.Status
@@ -430,12 +481,16 @@ func (s *TripService) GetTripStats(userID string) (map[string]interface{}, error
 	totalBudget := 0.0
 
 	for _, result := range results {
-		status := result["_id"].(string)
-		count := int(result["count"].(int32))
-		budget := result["total_budget"].(float64)
+		status, _ := result["_id"].(string)
+		count, _ := result["count"].(int32)
+		budget, _ := result["total_budget"].(float64)
+		if status == "" {
+			status = "planning"
+		}
 
-		stats[status] = count
-		totalTrips += count
+		prev, _ := stats[status].(int)
+		stats[status] = prev + int(count)
+		totalTrips += int(count)
 		totalBudget += budget
 	}
 

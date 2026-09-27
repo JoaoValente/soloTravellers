@@ -9,6 +9,7 @@ import (
 	"solo-travellers-backend/microservices/trip-service/api/models"
 	"solo-travellers-backend/microservices/trip-service/api/services"
 	"solo-travellers-backend/shared/auth"
+	"solo-travellers-backend/shared/validation"
 )
 
 type TripController struct {
@@ -42,7 +43,7 @@ func (tc *TripController) CreateTrip(c *gin.Context) {
 
 	var req models.CreateTripRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -111,7 +112,7 @@ func (tc *TripController) UpdateTrip(c *gin.Context) {
 
 	var req models.UpdateTripRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -149,7 +150,7 @@ func (tc *TripController) AddItineraryItem(c *gin.Context) {
 
 	var req models.AddItineraryItemRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 

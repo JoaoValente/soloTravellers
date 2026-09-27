@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"solo-travellers-backend/microservices/trip-service/api/models"
 	"solo-travellers-backend/microservices/trip-service/api/services"
+	"solo-travellers-backend/shared/validation"
 )
 
 type DiscoveryController struct {
@@ -36,7 +37,7 @@ func (dc *DiscoveryController) GetDestinations(c *gin.Context) {
 func (dc *DiscoveryController) SearchDestinations(c *gin.Context) {
 	var req models.DestinationSearchRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
