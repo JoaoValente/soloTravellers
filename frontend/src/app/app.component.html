@@ -16,30 +16,34 @@
     
     <div class="collapse navbar-collapse" id="navbarNav">
       <ul class="navbar-nav ms-auto align-items-center">
-        <li class="nav-item mx-1">
-          <a class="nav-link d-flex align-items-center" routerLink="/dashboard" routerLinkActive="active">
-            <i class="fas fa-tachometer-alt me-2"></i>
-            <span>Dashboard</span>
-          </a>
-        </li>
-        <li class="nav-item mx-1">
-          <a class="nav-link d-flex align-items-center" routerLink="/trips" routerLinkActive="active">
-            <i class="fas fa-map-marked-alt me-2"></i>
-            <span>My Trips</span>
-          </a>
-        </li>
+        @if (isAuthenticated$ | async) {
+          <li class="nav-item mx-1">
+            <a class="nav-link d-flex align-items-center" routerLink="/dashboard" routerLinkActive="active">
+              <i class="fas fa-tachometer-alt me-2"></i>
+              <span>Dashboard</span>
+            </a>
+          </li>
+          <li class="nav-item mx-1">
+            <a class="nav-link d-flex align-items-center" routerLink="/trips" routerLinkActive="active">
+              <i class="fas fa-map-marked-alt me-2"></i>
+              <span>My Trips</span>
+            </a>
+          </li>
+        }
         <li class="nav-item mx-1">
           <a class="nav-link d-flex align-items-center" routerLink="/discover" routerLinkActive="active">
             <i class="fas fa-compass me-2"></i>
             <span>Discover</span>
           </a>
         </li>
-        <li class="nav-item mx-1">
-          <a class="nav-link d-flex align-items-center" routerLink="/profile" routerLinkActive="active">
-            <i class="fas fa-user me-2"></i>
-            <span>Profile</span>
-          </a>
-        </li>
+        @if (isAuthenticated$ | async) {
+          <li class="nav-item mx-1">
+            <a class="nav-link d-flex align-items-center" routerLink="/profile" routerLinkActive="active">
+              <i class="fas fa-user me-2"></i>
+              <span>Profile</span>
+            </a>
+          </li>
+        }
         <li class="nav-item ms-3">
           @if (isAuthenticated$ | async) {
             <div class="dropdown">
