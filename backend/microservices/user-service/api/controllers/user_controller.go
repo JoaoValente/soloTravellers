@@ -9,6 +9,7 @@ import (
 	"solo-travellers-backend/microservices/user-service/api/models"
 	"solo-travellers-backend/microservices/user-service/api/services"
 	"solo-travellers-backend/shared/auth"
+	"solo-travellers-backend/shared/validation"
 )
 
 type UserController struct {
@@ -39,7 +40,7 @@ func (uc *UserController) RegisterRoutes(r *gin.Engine) {
 func (uc *UserController) Register(c *gin.Context) {
 	var req models.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -73,7 +74,7 @@ func registerStatus(err error) int {
 func (uc *UserController) Login(c *gin.Context) {
 	var req models.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -124,7 +125,7 @@ func (uc *UserController) UpdateProfile(c *gin.Context) {
 
 	var req models.UpdateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -190,10 +191,10 @@ func (uc *UserController) UpdatePassword(c *gin.Context) {
 
 	var req struct {
 		CurrentPassword string `json:"current_password" binding:"required"`
-		NewPassword     string `json:"new_password" binding:"required,min=6"`
+		NewPassword     string `json:"new_password" binding:"required,min=8,max=72"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -208,6 +209,9 @@ func (uc *UserController) UpdatePassword(c *gin.Context) {
 func userStatus(err error) int {
 	if errors.Is(err, services.ErrUserNotFound) {
 		return http.StatusNotFound
+	}
+	if errors.Is(err, services.ErrWrongPassword) {
+		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
 }

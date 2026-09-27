@@ -50,22 +50,23 @@ type LoginRequest struct {
 type RegisterRequest struct {
 	Email     string   `json:"email" binding:"required,email"`
 	Username  string   `json:"username"` // optional, derived from the email when empty
-	Password  string   `json:"password" binding:"required,min=6"`
-	FirstName string   `json:"first_name" binding:"required"`
-	LastName  string   `json:"last_name" binding:"required"`
+	Password  string   `json:"password" binding:"required,min=8,max=72"`
+	FirstName string   `json:"first_name" binding:"required,max=60"`
+	LastName  string   `json:"last_name" binding:"required,max=60"`
 	Country   string   `json:"country"`
 	Interests []string `json:"interests"`
 }
 
 // UpdateProfileRequest represents a profile update request
+// Bio, Location and Avatar are pointers so they can be cleared with "".
 type UpdateProfileRequest struct {
-	FirstName string   `json:"first_name"`
-	LastName  string   `json:"last_name"`
-	Country   string   `json:"country"`
-	Interests []string `json:"interests"`
-	Avatar    string   `json:"avatar"`
-	Bio       string   `json:"bio"`
-	Location  string   `json:"location"`
+	FirstName string   `json:"first_name" binding:"max=60"`
+	LastName  string   `json:"last_name" binding:"max=60"`
+	Country   string   `json:"country" binding:"max=80"`
+	Interests []string `json:"interests" binding:"max=30"`
+	Avatar    *string  `json:"avatar" binding:"omitempty,max=500"`
+	Bio       *string  `json:"bio" binding:"omitempty,max=1000"`
+	Location  *string  `json:"location" binding:"omitempty,max=120"`
 
 	Preferences *UserPreferences `json:"preferences"`
 }

@@ -26,6 +26,7 @@ var (
 	ErrUsernameTaken      = errors.New("username is already taken")
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrUserNotFound       = errors.New("user not found")
+	ErrWrongPassword      = errors.New("current password is incorrect")
 )
 
 type UserService struct {
@@ -208,14 +209,14 @@ func (s *UserService) UpdateUserProfile(userID string, req models.UpdateProfileR
 	if req.Interests != nil {
 		updateDoc["interests"] = req.Interests
 	}
-	if req.Avatar != "" {
-		updateDoc["avatar"] = req.Avatar
+	if req.Avatar != nil {
+		updateDoc["avatar"] = *req.Avatar
 	}
-	if req.Bio != "" {
-		updateDoc["bio"] = req.Bio
+	if req.Bio != nil {
+		updateDoc["bio"] = *req.Bio
 	}
-	if req.Location != "" {
-		updateDoc["location"] = req.Location
+	if req.Location != nil {
+		updateDoc["location"] = *req.Location
 	}
 	if req.Preferences != nil {
 		updateDoc["preferences"] = *req.Preferences
@@ -285,7 +286,7 @@ func (s *UserService) UpdatePassword(userID string, currentPassword, newPassword
 	// Verify current password
 	err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(currentPassword))
 	if err != nil {
-		return errors.New("current password is incorrect")
+		return ErrWrongPassword
 	}
 
 	// Hash new password
