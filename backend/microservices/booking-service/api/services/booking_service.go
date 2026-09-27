@@ -3,7 +3,7 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -71,32 +71,24 @@ func (s *BookingService) CreateHotelBooking(userID string, req models.HotelBooki
 		}
 	}
 
-	// Default currency if not provided
-	currency := req.Currency
-	if currency == "" {
-		currency = "USD"
-	}
-
-	// Generate confirmation number
-	confirmationNumber := s.generateConfirmationNumber()
-
-	// Create booking
 	booking := &models.Booking{
 		ID:                 primitive.NewObjectID(),
 		UserID:             userObjectID,
 		TripID:             tripObjectID,
 		Type:               "hotel",
 		ProviderID:         req.HotelID,
-		Provider:           "booking.com", // Default provider
-		Name:               "",            // Will be filled from hotel details
+		Provider:           "manual",
+		Name:               req.Name,
+		Location:           models.Location{Address: req.Address, City: req.City},
 		CheckIn:            checkIn,
 		CheckOut:           checkOut,
-		Guests:             req.Guests,
-		Rooms:              req.Rooms,
+		Guests:             atLeastOne(req.Guests),
+		Rooms:              atLeastOne(req.Rooms),
+		SpecialRequests:    req.SpecialRequests,
 		TotalCost:          req.TotalPrice,
-		Currency:           currency,
-		Status:             "pending",
-		ConfirmationNumber: confirmationNumber,
+		Currency:           currencyOrDefault(req.Currency),
+		Status:             initialStatus(req.ConfirmationNumber),
+		ConfirmationNumber: req.ConfirmationNumber,
 		CreatedAt:          time.Now(),
 		UpdatedAt:          time.Now(),
 	}
@@ -123,11 +115,6 @@ func (s *BookingService) CreateRestaurantBooking(userID string, req models.Resta
 		return nil, newInputError("invalid date or time format")
 	}
 
-	// Validate reservation is in the future
-	if reservationDateTime.Before(time.Now()) {
-		return nil, newInputError("reservation time must be in the future")
-	}
-
 	// Parse trip ID if provided
 	var tripObjectID primitive.ObjectID
 	if req.TripID != "" {
@@ -137,25 +124,22 @@ func (s *BookingService) CreateRestaurantBooking(userID string, req models.Resta
 		}
 	}
 
-	// Generate confirmation number
-	confirmationNumber := s.generateConfirmationNumber()
-
-	// Create booking
 	booking := &models.Booking{
 		ID:                 primitive.NewObjectID(),
 		UserID:             userObjectID,
 		TripID:             tripObjectID,
 		Type:               "restaurant",
 		ProviderID:         req.RestaurantID,
-		Provider:           "thefork", // Default provider
-		Name:               "",        // Will be filled from restaurant details
+		Provider:           "manual",
+		Name:               req.Name,
+		Location:           models.Location{Address: req.Address, City: req.City},
 		ReservationTime:    reservationDateTime,
-		Guests:             req.Guests,
+		Guests:             atLeastOne(req.Guests),
 		SpecialRequests:    req.SpecialRequests,
-		TotalCost:          0, // Restaurant bookings typically don't have upfront cost
-		Currency:           "USD",
-		Status:             "pending",
-		ConfirmationNumber: confirmationNumber,
+		TotalCost:          req.TotalPrice,
+		Currency:           currencyOrDefault(req.Currency),
+		Status:             initialStatus(req.ConfirmationNumber),
+		ConfirmationNumber: req.ConfirmationNumber,
 		CreatedAt:          time.Now(),
 		UpdatedAt:          time.Now(),
 	}
@@ -470,7 +454,25 @@ func (s *BookingService) GetBookingStats(userID string) (map[string]interface{},
 	return stats, nil
 }
 
-// generateConfirmationNumber generates a unique confirmation number
-func (s *BookingService) generateConfirmationNumber() string {
-	return fmt.Sprintf("BK%d", time.Now().Unix())
+// initialStatus: a reservation with a confirmation number from the venue is
+// confirmed; without one it is still pending.
+func initialStatus(confirmationNumber string) string {
+	if confirmationNumber != "" {
+		return "confirmed"
+	}
+	return "pending"
+}
+
+func atLeastOne(n int) int {
+	if n < 1 {
+		return 1
+	}
+	return n
+}
+
+func currencyOrDefault(currency string) string {
+	if currency == "" {
+		return "USD"
+	}
+	return strings.ToUpper(currency)
 }

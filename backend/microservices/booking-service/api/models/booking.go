@@ -40,26 +40,39 @@ type Location struct {
 	PlaceID   string  `bson:"place_id" json:"place_id"`
 }
 
-// HotelBookingRequest represents a hotel booking request
+// HotelBookingRequest records a hotel stay the traveller has reserved.
+// There is no booking provider yet, so the reservation details (name,
+// confirmation number) come from the traveller.
 type HotelBookingRequest struct {
-	HotelID    string  `json:"hotel_id" binding:"required"`
-	CheckIn    string  `json:"check_in" binding:"required"`
-	CheckOut   string  `json:"check_out" binding:"required"`
-	Rooms      int     `json:"rooms" binding:"required,min=1"`
-	Guests     int     `json:"guests" binding:"required,min=1"`
-	TotalPrice float64 `json:"total_price"`
-	Currency   string  `json:"currency"`
-	TripID     string  `json:"trip_id"`
+	HotelID            string  `json:"hotel_id"`
+	Name               string  `json:"name" binding:"required,max=200"`
+	Address            string  `json:"address" binding:"max=300"`
+	City               string  `json:"city" binding:"max=120"`
+	CheckIn            string  `json:"check_in" binding:"required"`
+	CheckOut           string  `json:"check_out" binding:"required"`
+	Rooms              int     `json:"rooms" binding:"omitempty,min=1,max=50"`
+	Guests             int     `json:"guests" binding:"omitempty,min=1,max=100"`
+	TotalPrice         float64 `json:"total_price" binding:"min=0"`
+	Currency           string  `json:"currency" binding:"max=3"`
+	TripID             string  `json:"trip_id"`
+	ConfirmationNumber string  `json:"confirmation_number" binding:"max=100"`
+	SpecialRequests    string  `json:"special_requests" binding:"max=1000"`
 }
 
-// RestaurantBookingRequest represents a restaurant booking request
+// RestaurantBookingRequest records a restaurant table the traveller has reserved.
 type RestaurantBookingRequest struct {
-	RestaurantID    string `json:"restaurant_id" binding:"required"`
-	Date            string `json:"date" binding:"required"`
-	Time            string `json:"time" binding:"required"`
-	Guests          int    `json:"guests" binding:"required,min=1"`
-	SpecialRequests string `json:"special_requests"`
-	TripID          string `json:"trip_id"`
+	RestaurantID       string  `json:"restaurant_id"`
+	Name               string  `json:"name" binding:"required,max=200"`
+	Address            string  `json:"address" binding:"max=300"`
+	City               string  `json:"city" binding:"max=120"`
+	Date               string  `json:"date" binding:"required"`
+	Time               string  `json:"time" binding:"required"`
+	Guests             int     `json:"guests" binding:"omitempty,min=1,max=100"`
+	TotalPrice         float64 `json:"total_price" binding:"min=0"`
+	Currency           string  `json:"currency" binding:"max=3"`
+	TripID             string  `json:"trip_id"`
+	ConfirmationNumber string  `json:"confirmation_number" binding:"max=100"`
+	SpecialRequests    string  `json:"special_requests" binding:"max=1000"`
 }
 
 // Hotel represents hotel information from booking providers

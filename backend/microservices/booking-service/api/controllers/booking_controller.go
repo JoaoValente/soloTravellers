@@ -10,6 +10,7 @@ import (
 	"solo-travellers-backend/microservices/booking-service/api/models"
 	"solo-travellers-backend/microservices/booking-service/api/services"
 	"solo-travellers-backend/shared/auth"
+	"solo-travellers-backend/shared/validation"
 )
 
 type BookingController struct {
@@ -44,7 +45,7 @@ func (bc *BookingController) BookHotel(c *gin.Context) {
 
 	var req models.HotelBookingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -69,7 +70,7 @@ func (bc *BookingController) BookRestaurant(c *gin.Context) {
 
 	var req models.RestaurantBookingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -172,7 +173,7 @@ func (bc *BookingController) SearchHotels(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&searchQuery); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
@@ -212,7 +213,7 @@ func (bc *BookingController) SearchRestaurants(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&searchQuery); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message(err)})
 		return
 	}
 
