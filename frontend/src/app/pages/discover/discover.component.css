@@ -14,6 +14,12 @@
   margin-bottom: 1rem !important;
 }
 
+/* The subtitle uses Bootstrap's dark text-muted color, which is nearly
+   invisible against this solid purple banner. */
+.hero-header .text-muted {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
 .header-particles {
   position: absolute;
   width: 100%;
