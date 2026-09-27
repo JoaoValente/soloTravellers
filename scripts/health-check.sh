@@ -29,6 +29,19 @@ check_http() {
     fi
 }
 
+# Basic-auth protected: reachable and asking for credentials counts as up.
+check_http_authwall() {
+    local name=$1 url=$2
+    local code
+    code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url" || true)"
+    if [[ "$code" =~ ^(2|3)|401 ]]; then
+        printf '  %-22s ok (%s)\n' "$name" "$code"
+    else
+        printf '  %-22s FAILED (%s) %s\n' "$name" "${code:-no answer}" "$url"
+        failures=$((failures + 1))
+    fi
+}
+
 echo "Core services"
 check_http "Frontend"          "http://localhost:$FRONTEND_PORT"
 check_http "Gateway"           "http://localhost:$GATEWAY_PORT/health"
@@ -43,7 +56,7 @@ check_http "Discover API"      "http://localhost:$GATEWAY_PORT/api/v1/discover/d
 echo
 echo "Tools"
 check_http "RabbitMQ UI"       "http://localhost:15672"
-check_http "Mongo Express"     "http://localhost:8086"
+check_http_authwall "Mongo Express" "http://localhost:8086"
 check_http "MailHog"           "http://localhost:8025"
 
 echo
