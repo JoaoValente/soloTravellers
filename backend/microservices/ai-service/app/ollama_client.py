@@ -115,8 +115,10 @@ Keep responses concise but helpful (under 300 words)."""
         
         full_prompt = f"{system_prompt}\n\nUser: {user_prompt}\nAssistant:"
         
-        response = self._generate_completion(full_prompt, max_tokens=400, temperature=0.7)
-        
+        # On CPU, 400 tokens can take a few minutes; the default 60s timeout would
+        # make every chat reply fall back to a canned answer.
+        response = self._generate_completion(full_prompt, max_tokens=400, temperature=0.7, timeout=280)
+
         if response:
             return response
         else:
@@ -233,23 +235,29 @@ Provide specific optimization suggestions in a clear, actionable format."""
     def plan_itinerary(self, destination, days, budget, currency, interests, travel_style, start_date=None):
         """Generate a validated trip plan, or None if Ollama gave no usable answer.
 
-        Retries once because small models occasionally return malformed JSON."""
+        Retries once, but only when Ollama actually answered with something
+        unparseable (small models occasionally return malformed JSON) — not
+        when the call timed out, since on CPU a single generation can already
+        take several minutes and retrying would just double an already-long wait
+        for the same result."""
         prompt = itinerary_utils.build_itinerary_prompt(destination, days, budget, currency, interests, travel_style)
         for attempt in range(2):
             reply = self._generate_completion(prompt, max_tokens=3500, temperature=0.6,
-                                              json_mode=True, timeout=300)
+                                              json_mode=True, timeout=580)
             plan = itinerary_utils.normalize_plan(itinerary_utils.parse_json(reply), destination, days, budget, start_date)
             if plan:
                 plan['currency'] = currency
                 return plan
             logger.warning(f"Unusable itinerary from Ollama (attempt {attempt + 1})")
+            if self.last_call_failed:
+                break
         return None
 
     def recommend(self, location, category, preferences=None):
         """Return validated recommendations, or None if Ollama gave no usable answer."""
         prompt = itinerary_utils.build_recommendations_prompt(location, category, preferences or [])
         reply = self._generate_completion(prompt, max_tokens=1200, temperature=0.7,
-                                          json_mode=True, timeout=180)
+                                          json_mode=True, timeout=580)
         parsed = itinerary_utils.parse_json(reply)
         recommendations = itinerary_utils.normalize_recommendations(parsed.get('recommendations') if parsed else None)
         return recommendations or None

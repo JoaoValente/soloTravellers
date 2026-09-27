@@ -38,4 +38,5 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
 
 # Command to run the application
 # Requests mostly wait on Ollama, so threads let chat answers through while an itinerary is generating.
-CMD ["gunicorn", "--bind", "0.0.0.0:8084", "--workers", "2", "--worker-class", "gthread", "--threads", "4", "--timeout", "600", "run:app"]
+# Timeout is above the Ollama client's own 580s call budget: on CPU a single itinerary can take minutes.
+CMD ["gunicorn", "--bind", "0.0.0.0:8084", "--workers", "2", "--worker-class", "gthread", "--threads", "4", "--timeout", "630", "run:app"]

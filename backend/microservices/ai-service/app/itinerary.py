@@ -35,6 +35,24 @@ def to_number(value, default=0.0):
     return number if number >= 0 else default
 
 
+_NUMBER_RE = re.compile(r'\d[\d,]*(?:\.\d+)?')
+
+
+def to_cost(value, default=0.0):
+    """Parse a model-reported cost, which small models often write as text
+    ("€12", "20 EUR", "Free") rather than a clean number."""
+    number = to_number(value, None)
+    if number is not None:
+        return number
+    match = _NUMBER_RE.search(str(value or ''))
+    if not match:
+        return default
+    try:
+        return float(match.group().replace(',', ''))
+    except ValueError:
+        return default
+
+
 def resolve_duration(duration, start_date, end_date):
     """Trip length in days: the explicit duration, else derived from the dates."""
     try:
@@ -167,7 +185,7 @@ def normalize_plan(raw, destination, days, budget, start_date=None):
                 'endTime': clean_text(act.get('endTime'), 5),
                 'location': clean_text(act.get('location'), 120) or destination,
                 'category': clean_text(act.get('category'), 30) or 'Sightseeing',
-                'cost': to_number(act.get('cost')),
+                'cost': to_cost(act.get('cost')),
             }
             if tips:
                 activity['tips'] = tips

@@ -71,7 +71,7 @@ The AI service uses the Ollama model named by `OLLAMA_MODEL` in `.env`:
 
 The Ollama container is capped at `OLLAMA_MEMORY_LIMIT` (default 4 GB) so an oversized model fails on its own instead of exhausting Docker's VM and stopping every service.
 
-On CPU, an itinerary takes from several seconds to a few minutes depending on the model and trip length. If the model can't run (not pulled, not enough memory), the API answers 503 and the app says so.
+On CPU, expect roughly 1-2 tokens/second: a single day's itinerary can take several minutes, and longer trips take proportionally longer. The chat panel and itinerary generation use separate timeouts sized for this (see the AI service's `README.md`), so a slow answer still completes rather than erroring out — but plan demos around the wait. If the model can't run at all (not pulled, not enough memory), the API answers 503 and the app says so immediately.
 
 ### Email
 
