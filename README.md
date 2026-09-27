@@ -67,7 +67,9 @@ docker compose down            # stop (add -v to also delete data)
 The AI service uses the Ollama model named by `OLLAMA_MODEL` in `.env`:
 
 - `llama3.2:3b` (default, ~2 GB) runs inside Docker Desktop's default memory.
-- `llama3.1:8b` writes better itineraries but needs about 6 GB free inside Docker. Raise Docker Desktop's memory to 10 GB or more (Settings → Resources), set `OLLAMA_MODEL=llama3.1:8b`, then run `./scripts/setup-ollama.sh` and `docker compose up -d ai-service`.
+- `llama3.1:8b` writes better itineraries but needs about 6 GB free inside Docker. Raise Docker Desktop's memory to 10 GB or more (Settings → Resources), set `OLLAMA_MODEL=llama3.1:8b` and `OLLAMA_MEMORY_LIMIT=8g`, then run `./scripts/setup-ollama.sh` and `docker compose up -d ollama ai-service`.
+
+The Ollama container is capped at `OLLAMA_MEMORY_LIMIT` (default 4 GB) so an oversized model fails on its own instead of exhausting Docker's VM and stopping every service.
 
 On CPU, an itinerary takes from several seconds to a few minutes depending on the model and trip length. If the model can't run (not pulled, not enough memory), the API answers 503 and the app says so.
 

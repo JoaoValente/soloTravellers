@@ -206,6 +206,9 @@ services:
 
   ollama:
     image: ollama/ollama:latest
+    # Keeps a model that is too big for the machine from exhausting the whole Docker VM
+    # (which takes every other service down with it). Raise it for larger models.
+    mem_limit: ${OLLAMA_MEMORY_LIMIT:-4g}
     ports:
       - "11434:11434"
     environment:
