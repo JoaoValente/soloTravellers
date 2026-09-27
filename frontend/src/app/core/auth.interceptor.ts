@@ -13,7 +13,7 @@ const PUBLIC_AUTH_PATHS = ['/users/login', '/users/register'];
  * the gateway says the session is no longer valid.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  if (!req.url.startsWith(environment.apiUrl)) {
+  if (!req.url.startsWith(`${environment.apiUrl}/api/`)) {
     return next(req);
   }
 

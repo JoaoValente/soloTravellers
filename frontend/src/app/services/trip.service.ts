@@ -3,7 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
-import { toDestination, toTrip } from '../core/mappers';
+import { addDays, toDestination, toTrip } from '../core/mappers';
+import type { TripPlanRequest, TripPlanResponse } from './ai.service';
 
 export interface Trip {
   id: string;
@@ -11,12 +12,23 @@ export interface Trip {
   destination: string;
   startDate: string;
   endDate: string;
+  /** Derived from the stored status and the dates. */
   status: 'upcoming' | 'ongoing' | 'completed' | 'cancelled';
+  /** Status as stored: planning, confirmed, completed or cancelled. */
+  storedStatus?: string;
   description?: string;
   budget?: number;
+  currency?: string;
+  interests?: string[];
+  travelStyle?: string;
+  /** 'ai_generated' or 'manual' */
+  type?: string;
   imageUrl?: string;
   activities?: Activity[];
   itinerary?: DayItinerary[];
+  /** Extras saved by the manual planner: routes, accommodations, restaurants, activities. */
+  metadata?: Record<string, any>;
+  createdAt?: string;
 }
 
 export interface Activity {
@@ -49,6 +61,33 @@ export interface Destination {
   categories: string[];
   popular: boolean;
   trending: boolean;
+  latitude?: number;
+  longitude?: number;
+}
+
+/** Fields the trip edit form can change. */
+export interface TripUpdate {
+  title?: string;
+  description?: string;
+  destination?: string;
+  startDate?: string;
+  endDate?: string;
+  budget?: number;
+  currency?: string;
+  /** Stored status: planning, confirmed, completed, cancelled */
+  status?: 'planning' | 'confirmed' | 'completed' | 'cancelled';
+}
+
+/** An itinerary item as the trip API accepts it. */
+export interface NewItineraryItem {
+  day: number;
+  time: string;
+  title: string;
+  description: string;
+  location: { address: string; city: string };
+  category: string;
+  cost: number;
+  duration: number;
 }
 
 @Injectable({
@@ -66,25 +105,37 @@ export class TripService {
   }
 
   getTrip(id: string): Observable<Trip> {
-    return this.http.get<{ trip: unknown }>(`${this.apiUrl}/${id}`)
+    return this.http.get<{ trip: unknown }>(`${this.apiUrl}/${encodeURIComponent(id)}`)
       .pipe(map(response => toTrip(response.trip)));
   }
 
-  updateTrip(id: string, trip: Partial<Trip>): Observable<Trip> {
-    const body = {
-      title: trip.title,
-      description: trip.description,
-      destination: trip.destination,
-      start_date: trip.startDate,
-      end_date: trip.endDate,
-      budget: trip.budget
-    };
-    return this.http.put<{ trip: unknown }>(`${this.apiUrl}/${id}`, body)
+  updateTrip(id: string, update: TripUpdate): Observable<Trip> {
+    const body: Record<string, unknown> = {};
+    if (update.title !== undefined) body['title'] = update.title;
+    if (update.description !== undefined) body['description'] = update.description;
+    if (update.destination !== undefined) body['destination'] = update.destination;
+    if (update.startDate !== undefined) body['start_date'] = update.startDate;
+    if (update.endDate !== undefined) body['end_date'] = update.endDate;
+    if (update.budget !== undefined) body['budget'] = update.budget;
+    if (update.currency !== undefined) body['currency'] = update.currency;
+    if (update.status !== undefined) body['status'] = update.status;
+    return this.http.put<{ trip: unknown }>(`${this.apiUrl}/${encodeURIComponent(id)}`, body)
       .pipe(map(response => toTrip(response.trip)));
   }
 
   deleteTrip(id: string): Observable<unknown> {
-    return this.http.delete(`${this.apiUrl}/${id}`);
+    return this.http.delete(`${this.apiUrl}/${encodeURIComponent(id)}`);
+  }
+
+  addItineraryItem(tripId: string, item: NewItineraryItem): Observable<Trip> {
+    return this.http.post<{ trip: unknown }>(`${this.apiUrl}/${encodeURIComponent(tripId)}/itinerary`, item)
+      .pipe(map(response => toTrip(response.trip)));
+  }
+
+  removeItineraryItem(tripId: string, itemId: string): Observable<Trip> {
+    return this.http.delete<{ trip: unknown }>(
+      `${this.apiUrl}/${encodeURIComponent(tripId)}/itinerary/${encodeURIComponent(itemId)}`
+    ).pipe(map(response => toTrip(response.trip)));
   }
 
   getDestinations(): Observable<Destination[]> {
@@ -102,102 +153,12 @@ export class TripService {
       .pipe(map(response => response.places));
   }
 
-  // Mock data for development
-  getMockTrips(): Trip[] {
-    return [
-      {
-        id: '1',
-        title: 'European Adventure',
-        destination: 'Paris, France',
-        startDate: '2024-07-15',
-        endDate: '2024-07-22',
-        status: 'upcoming',
-        description: 'Exploring the City of Light',
-        budget: 2500,
-        imageUrl: '',
-        activities: []
-      },
-      {
-        id: '2',
-        title: 'Tokyo Discovery',
-        destination: 'Tokyo, Japan',
-        startDate: '2024-09-10',
-        endDate: '2024-09-17',
-        status: 'upcoming',
-        description: 'Modern culture meets tradition',
-        budget: 3000,
-        imageUrl: '',
-        activities: []
-      },
-      {
-        id: '3',
-        title: 'Barcelona Getaway',
-        destination: 'Barcelona, Spain',
-        startDate: '2024-05-20',
-        endDate: '2024-05-27',
-        status: 'completed',
-        description: 'Art, food, and Mediterranean vibes',
-        budget: 1800,
-        imageUrl: '',
-        activities: []
-      }
-    ];
-  }
-
-  getMockDestinations(): Destination[] {
-    return [
-      {
-        id: '1',
-        name: 'Paris',
-        country: 'France',
-        region: 'Europe',
-        description: 'City of lights with iconic landmarks and romantic atmosphere.',
-        imageUrl: '',
-        rating: 4.8,
-        reviewCount: 2100,
-        priceRange: 'From $80/day',
-        categories: ['Culture', 'Food'],
-        popular: true,
-        trending: true
-      },
-      {
-        id: '2',
-        name: 'Tokyo',
-        country: 'Japan',
-        region: 'Asia',
-        description: 'Modern metropolis blending tradition with cutting-edge technology.',
-        imageUrl: '',
-        rating: 4.7,
-        reviewCount: 1850,
-        priceRange: 'From $90/day',
-        categories: ['Culture', 'Technology', 'Food'],
-        popular: true,
-        trending: false
-      },
-      {
-        id: '3',
-        name: 'Barcelona',
-        country: 'Spain',
-        region: 'Europe',
-        description: 'Artistic city with stunning architecture and vibrant nightlife.',
-        imageUrl: '',
-        rating: 4.6,
-        reviewCount: 1600,
-        priceRange: 'From $70/day',
-        categories: ['Art', 'Architecture', 'Nightlife'],
-        popular: false,
-        trending: true
-      }
-    ];
-  }
-
-  /** Saves a planner form as a trip. The optional planner sections are kept in metadata. */
-  createTripFromPlan(tripPlan: any): Observable<Trip> {
-    const startDate = tripPlan.startDate || new Date().toISOString().slice(0, 10);
-    const endDate = tripPlan.endDate || this.addDays(startDate, Math.max((tripPlan.duration || 1) - 1, 0));
+  /** Saves the manual planner form as a trip. The optional planner sections are kept in metadata. */
+  createTripFromPlan(tripPlan: TripPlanRequest & { title?: string }): Observable<Trip> {
+    const { startDate, endDate } = this.resolveDates(tripPlan);
 
     const tripData = {
-      title: tripPlan.destination + ' Trip',
+      title: tripPlan.title?.trim() || `${tripPlan.destination} Trip`,
       destination: tripPlan.destination,
       start_date: startDate,
       end_date: endDate,
@@ -218,9 +179,59 @@ export class TripService {
       .pipe(map(response => toTrip(response.trip)));
   }
 
-  private addDays(isoDate: string, days: number): string {
-    const date = new Date(`${isoDate}T00:00:00Z`);
-    date.setUTCDate(date.getUTCDate() + days);
-    return date.toISOString().slice(0, 10);
+  /** Saves an AI-generated plan, itinerary included, as a new trip. */
+  saveGeneratedPlan(plan: TripPlanResponse, request: TripPlanRequest): Observable<Trip> {
+    const { startDate, endDate } = this.resolveDates({ ...request, duration: plan.duration || request.duration });
+
+    const itinerary: NewItineraryItem[] = plan.itinerary.flatMap(day =>
+      day.activities.map(activity => ({
+        day: day.day,
+        time: activity.startTime || '',
+        title: activity.name,
+        description: [activity.description, ...(activity.tips ?? [])].filter(Boolean).join(' Tip: '),
+        location: { address: activity.location || '', city: plan.destination },
+        category: activity.category || 'Sightseeing',
+        cost: activity.cost || 0,
+        duration: minutesBetween(activity.startTime, activity.endTime)
+      }))
+    );
+
+    const tripData = {
+      title: `${plan.destination} Trip`,
+      description: plan.itinerary.map(d => `Day ${d.day}: ${d.theme}`).join(' · '),
+      destination: plan.destination,
+      start_date: startDate,
+      end_date: endDate,
+      budget: request.budgetAmount ?? plan.totalBudget ?? 0,
+      currency: request.budgetCurrency || 'USD',
+      interests: request.interests || [],
+      travel_style: request.travelStyle || 'cultural',
+      type: 'ai_generated',
+      itinerary,
+      metadata: {
+        themes: plan.itinerary.map(d => d.theme),
+        recommendations: plan.recommendations || []
+      }
+    };
+
+    return this.http.post<{ trip: unknown }>(this.apiUrl, tripData)
+      .pipe(map(response => toTrip(response.trip)));
   }
+
+  /** Start and end dates for a new trip: the ones given, else from today for `duration` days. */
+  private resolveDates(plan: { startDate?: string; endDate?: string; duration?: number }): { startDate: string; endDate: string } {
+    const startDate = plan.startDate || new Date().toISOString().slice(0, 10);
+    const endDate = plan.endDate || addDays(startDate, Math.max((plan.duration || 1) - 1, 0));
+    return { startDate, endDate };
+  }
+}
+
+/** "09:00", "11:30" -> 150. Returns 0 when either time is missing or malformed. */
+function minutesBetween(start?: string, end?: string): number {
+  const toMinutes = (t?: string) => {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(t ?? '');
+    return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
+  };
+  const diff = toMinutes(end) - toMinutes(start);
+  return Number.isFinite(diff) && diff > 0 ? diff : 0;
 }

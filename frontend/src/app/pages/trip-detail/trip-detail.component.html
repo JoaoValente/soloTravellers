@@ -1,0 +1,454 @@
+<div class="container py-4">
+  <a routerLink="/trips" class="text-white text-decoration-none small d-inline-block mb-3">
+    <i class="fas fa-arrow-left me-1"></i>All trips
+  </a>
+
+  @if (loading) {
+    <div class="text-center py-5">
+      <div class="spinner-border text-light" role="status"><span class="visually-hidden">Loading...</span></div>
+    </div>
+  } @else if (loadError) {
+    <div class="card border-0 shadow-sm text-center p-5">
+      <i class="fas fa-map-signs fa-3x text-secondary mb-3"></i>
+      <h1 class="h4 fw-bold">{{ loadError }}</h1>
+      <a routerLink="/trips" class="btn btn-primary-custom mt-3 align-self-center">Back to my trips</a>
+    </div>
+  } @else if (trip) {
+    <!-- Header -->
+    <div class="card border-0 shadow-sm overflow-hidden mb-4">
+      <div class="hero" [style.background-image]="'url(' + imageService.getDestinationImage(trip.destination) + ')'">
+        <div class="hero-overlay">
+          <div class="d-flex flex-wrap gap-2 mb-2">
+            <span class="badge {{ statusBadge }}">{{ statusLabel }}</span>
+            @if (trip.type === 'ai_generated') {
+              <span class="badge bg-dark bg-opacity-75"><i class="fas fa-magic me-1"></i>AI plan</span>
+            }
+            @if (countdown) {
+              <span class="badge bg-light text-dark"><i class="far fa-clock me-1"></i>{{ countdown }}</span>
+            }
+          </div>
+          <h1 class="h2 fw-bold text-white mb-1">{{ trip.title }}</h1>
+          <p class="text-white mb-0">
+            <i class="fas fa-map-marker-alt me-1"></i>{{ trip.destination }}
+            <span class="mx-2">·</span>
+            <i class="far fa-calendar me-1"></i>{{ trip.startDate | date:'EEE, MMM d' }} – {{ trip.endDate | date:'EEE, MMM d, y' }}
+            ({{ days }} {{ days === 1 ? 'day' : 'days' }})
+          </p>
+        </div>
+      </div>
+
+      <div class="card-body d-flex flex-wrap gap-2 justify-content-between align-items-center">
+        <div class="text-secondary small">
+          @if (trip.description) { <span>{{ trip.description }}</span> }
+          @else { <span class="fst-italic">No description yet.</span> }
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-outline-primary" (click)="startEdit()" [disabled]="busy || editing">
+            <i class="fas fa-pen me-1"></i>Edit
+          </button>
+          @if (trip.status !== 'completed' && trip.status !== 'cancelled') {
+            <button class="btn btn-sm btn-outline-success" (click)="setStatus('completed')" [disabled]="busy">
+              <i class="fas fa-check me-1"></i>Mark completed
+            </button>
+            <button class="btn btn-sm btn-outline-warning" (click)="setStatus('cancelled')" [disabled]="busy">
+              <i class="fas fa-ban me-1"></i>Cancel trip
+            </button>
+          }
+          @if (canReopen) {
+            <button class="btn btn-sm btn-outline-primary" (click)="setStatus('planning')" [disabled]="busy">
+              <i class="fas fa-undo me-1"></i>Reopen
+            </button>
+          }
+          <button class="btn btn-sm btn-outline-secondary" (click)="chat.open()">
+            <i class="fas fa-robot me-1"></i>Ask AI
+          </button>
+          <button class="btn btn-sm btn-outline-danger" (click)="deleteTrip()" [disabled]="busy">
+            <i class="fas fa-trash me-1"></i>Delete
+          </button>
+        </div>
+      </div>
+    </div>
+
+    @if (actionError) {
+      <div class="alert alert-danger alert-dismissible">
+        <i class="fas fa-exclamation-circle me-2"></i>{{ actionError }}
+        <button type="button" class="btn-close" (click)="actionError = ''" aria-label="Dismiss"></button>
+      </div>
+    }
+
+    <!-- Edit form -->
+    @if (editing) {
+      <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+          <h2 class="h6 fw-bold mb-3">Edit trip</h2>
+          <form (ngSubmit)="saveEdit()" class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small" for="edit-title">Title</label>
+              <input id="edit-title" class="form-control" name="title" [(ngModel)]="edit.title" required maxlength="120">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small" for="edit-destination">Destination</label>
+              <input id="edit-destination" class="form-control" name="destination" [(ngModel)]="edit.destination" required maxlength="120">
+            </div>
+            <div class="col-md-3 col-6">
+              <label class="form-label small" for="edit-start">Start</label>
+              <input id="edit-start" type="date" class="form-control" name="startDate" [(ngModel)]="edit.startDate" required>
+            </div>
+            <div class="col-md-3 col-6">
+              <label class="form-label small" for="edit-end">End</label>
+              <input id="edit-end" type="date" class="form-control" name="endDate" [(ngModel)]="edit.endDate" [min]="edit.startDate" required>
+            </div>
+            <div class="col-md-4 col-8">
+              <label class="form-label small" for="edit-budget">Budget</label>
+              <input id="edit-budget" type="number" min="0" class="form-control" name="budget" [(ngModel)]="edit.budget">
+            </div>
+            <div class="col-md-2 col-4">
+              <label class="form-label small" for="edit-currency">Currency</label>
+              <select id="edit-currency" class="form-select" name="currency" [(ngModel)]="edit.currency">
+                @for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small" for="edit-description">Description</label>
+              <textarea id="edit-description" class="form-control" rows="2" name="description" [(ngModel)]="edit.description" maxlength="1000"></textarea>
+            </div>
+            <div class="col-12 d-flex gap-2">
+              <button type="submit" class="btn btn-primary-custom" [disabled]="busy">Save changes</button>
+              <button type="button" class="btn btn-outline-secondary" (click)="editing = false">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
+
+    <div class="row g-4">
+      <!-- Itinerary -->
+      <div class="col-lg-7">
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h5 fw-bold mb-0"><i class="fas fa-route me-2 text-primary"></i>Itinerary</h2>
+              <button class="btn btn-sm btn-primary-custom" (click)="openActivityForm()" [disabled]="busy">
+                <i class="fas fa-plus me-1"></i>Add activity
+              </button>
+            </div>
+
+            @if (showActivityForm) {
+              <form class="inline-form mb-3" (ngSubmit)="addActivity()">
+                <div class="row g-2">
+                  <div class="col-4 col-md-2">
+                    <label class="form-label small" for="act-day">Day</label>
+                    <select id="act-day" class="form-select form-select-sm" name="day" [(ngModel)]="activityForm.day">
+                      @for (d of dayNumbers; track d) { <option [ngValue]="d">{{ d }}</option> }
+                    </select>
+                  </div>
+                  <div class="col-8 col-md-3">
+                    <label class="form-label small" for="act-time">Time</label>
+                    <input id="act-time" type="time" class="form-control form-control-sm" name="time" [(ngModel)]="activityForm.time">
+                  </div>
+                  <div class="col-md-7">
+                    <label class="form-label small" for="act-title">What</label>
+                    <input id="act-title" class="form-control form-control-sm" name="title" [(ngModel)]="activityForm.title"
+                           placeholder="e.g. Sunset at Miradouro da Senhora do Monte" required maxlength="120">
+                  </div>
+                  <div class="col-md-5">
+                    <label class="form-label small" for="act-location">Where</label>
+                    <input id="act-location" class="form-control form-control-sm" name="location" [(ngModel)]="activityForm.location"
+                           placeholder="Neighbourhood or address" maxlength="120">
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <label class="form-label small" for="act-category">Type</label>
+                    <select id="act-category" class="form-select form-select-sm" name="category" [(ngModel)]="activityForm.category">
+                      @for (c of categories; track c) { <option [value]="c">{{ c }}</option> }
+                    </select>
+                  </div>
+                  <div class="col-3 col-md-2">
+                    <label class="form-label small" for="act-cost">Cost</label>
+                    <input id="act-cost" type="number" min="0" class="form-control form-control-sm" name="cost" [(ngModel)]="activityForm.cost">
+                  </div>
+                  <div class="col-3 col-md-2">
+                    <label class="form-label small" for="act-duration">Mins</label>
+                    <input id="act-duration" type="number" min="0" class="form-control form-control-sm" name="duration" [(ngModel)]="activityForm.duration">
+                  </div>
+                  <div class="col-12">
+                    <input class="form-control form-control-sm" name="description" [(ngModel)]="activityForm.description"
+                           placeholder="Notes (optional)" maxlength="300">
+                  </div>
+                  <div class="col-12 d-flex gap-2">
+                    <button type="submit" class="btn btn-sm btn-primary-custom" [disabled]="busy">Add</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showActivityForm = false">Cancel</button>
+                  </div>
+                </div>
+              </form>
+            }
+
+            @if (!trip.itinerary?.length) {
+              <div class="text-center text-secondary py-4">
+                <i class="far fa-calendar-plus fa-2x mb-2"></i>
+                <p class="mb-2">Nothing planned yet.</p>
+                <p class="small mb-0">Add activities day by day, or ask the AI assistant for ideas.</p>
+              </div>
+            }
+
+            @for (day of trip.itinerary; track day.day) {
+              <div class="day-block">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h3 class="h6 fw-bold mb-0">
+                    <span class="day-pill">Day {{ day.day }}</span>
+                    @if (day.date) { <span class="text-secondary small ms-2">{{ day.date | date:'EEE, MMM d' }}</span> }
+                  </h3>
+                  <button class="btn btn-sm btn-link text-decoration-none p-0" (click)="openActivityForm(day.day)">
+                    <i class="fas fa-plus me-1"></i>Add
+                  </button>
+                </div>
+                <ul class="timeline list-unstyled mb-0">
+                  @for (activity of day.activities; track activity.id) {
+                    <li class="timeline-item">
+                      <div class="timeline-icon"><i class="fas {{ categoryIcon(activity.category) }}"></i></div>
+                      <div class="flex-grow-1 min-w-0">
+                        <div class="d-flex justify-content-between gap-2">
+                          <div class="fw-semibold">
+                            @if (activity.time) { <span class="text-primary me-1">{{ activity.time }}</span> }
+                            {{ activity.name }}
+                          </div>
+                          <button class="btn btn-sm btn-link text-danger p-0 flex-shrink-0" (click)="removeActivity(activity)"
+                                  [disabled]="busy" [attr.aria-label]="'Remove ' + activity.name" title="Remove">
+                            <i class="fas fa-times"></i>
+                          </button>
+                        </div>
+                        @if (activity.description) { <div class="small text-secondary">{{ activity.description }}</div> }
+                        <div class="small text-secondary mt-1">
+                          @if (activity.location) { <span class="me-3"><i class="fas fa-map-marker-alt me-1"></i>{{ activity.location }}</span> }
+                          @if (activity.duration) { <span class="me-3"><i class="far fa-clock me-1"></i>{{ activity.duration }} min</span> }
+                          @if (activity.cost) { <span><i class="fas fa-tag me-1"></i>{{ activity.cost | currency:(trip.currency || 'USD'):'symbol':'1.0-0' }}</span> }
+                        </div>
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (hasPlannerExtras) {
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+              <h2 class="h5 fw-bold mb-3"><i class="fas fa-clipboard-list me-2 text-primary"></i>Planner notes</h2>
+              @if (plannerExtras('routes').length) {
+                <h3 class="h6 fw-semibold mt-2">Getting around</h3>
+                <ul class="small mb-3">
+                  @for (r of plannerExtras('routes'); track $index) {
+                    <li>{{ r.from || '?' }} → {{ r.to || '?' }} by {{ r.transportMode || r.transport_mode }}
+                      @if (r.departureTime) { · {{ r.departureTime }}@if (r.arrivalTime) {–{{ r.arrivalTime }}} }
+                      @if (r.cost) { · {{ r.cost | currency:(trip.currency || 'USD'):'symbol':'1.0-0' }} }
+                    </li>
+                  }
+                </ul>
+              }
+              @if (plannerExtras('accommodations').length) {
+                <h3 class="h6 fw-semibold">Stays</h3>
+                <ul class="small mb-3">
+                  @for (a of plannerExtras('accommodations'); track $index) {
+                    <li>{{ a.name }} ({{ a.type }})@if (a.location) {, {{ a.location }}}
+                      @if (a.checkIn) { · {{ a.checkIn }} → {{ a.checkOut }} }
+                    </li>
+                  }
+                </ul>
+              }
+              @if (plannerExtras('restaurants').length) {
+                <h3 class="h6 fw-semibold">Food</h3>
+                <ul class="small mb-3">
+                  @for (r of plannerExtras('restaurants'); track $index) {
+                    <li>{{ r.name }}@if (r.cuisine) { ({{ r.cuisine }})}@if (r.date) { · {{ r.date }} {{ r.time }}}</li>
+                  }
+                </ul>
+              }
+              @if (plannerExtras('activities').length) {
+                <h3 class="h6 fw-semibold">Activities</h3>
+                <ul class="small mb-0">
+                  @for (a of plannerExtras('activities'); track $index) {
+                    <li>{{ a.name }}@if (a.category) { ({{ a.category }})}@if (a.date) { · {{ a.date }} {{ a.startTime }}}</li>
+                  }
+                </ul>
+              }
+            </div>
+          </div>
+        }
+
+        @if (recommendations.length) {
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+              <h2 class="h5 fw-bold mb-3"><i class="fas fa-lightbulb me-2 text-warning"></i>AI recommendations</h2>
+              <div class="row g-2">
+                @for (rec of recommendations; track $index) {
+                  <div class="col-md-6">
+                    <div class="border rounded p-2 h-100">
+                      <div class="d-flex justify-content-between">
+                        <span class="fw-semibold small">{{ rec.name }}</span>
+                        <span class="badge bg-light text-dark text-capitalize">{{ rec.type }}</span>
+                      </div>
+                      <div class="small text-secondary">{{ rec.description }}</div>
+                      <div class="small text-secondary mt-1">
+                        @if (rec.location) { <i class="fas fa-map-marker-alt me-1"></i>{{ rec.location }} }
+                        @if (rec.priceRange) { <span class="ms-2">{{ rec.priceRange }}</span> }
+                      </div>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Side column -->
+      <div class="col-lg-5">
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <h2 class="h6 fw-bold mb-3"><i class="fas fa-map me-2 text-primary"></i>Map</h2>
+            <app-map height="300px" [points]="points" [connect]="points.length > 1" />
+          </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <h2 class="h6 fw-bold mb-3"><i class="fas fa-wallet me-2 text-primary"></i>Budget</h2>
+            @if (trip.budget) {
+              <div class="d-flex justify-content-between small mb-1">
+                <span>Planned spend</span>
+                <span class="fw-semibold">
+                  {{ plannedSpend | currency:(trip.currency || 'USD'):'symbol':'1.0-0' }}
+                  / {{ trip.budget | currency:(trip.currency || 'USD'):'symbol':'1.0-0' }}
+                </span>
+              </div>
+              <div class="progress mb-2" style="height: 8px;" role="progressbar" [attr.aria-valuenow]="budgetPercent" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar" [class.bg-danger]="plannedSpend > (trip.budget || 0)" [style.width.%]="budgetPercent"></div>
+              </div>
+            } @else {
+              <p class="small text-secondary">No budget set. <a href="" (click)="$event.preventDefault(); startEdit()">Add one</a></p>
+            }
+            <div class="small text-secondary">
+              Activities {{ itineraryCost | currency:(trip.currency || 'USD'):'symbol':'1.0-0' }}
+              · Reservations {{ reservationsCost | currency:(trip.currency || 'USD'):'symbol':'1.0-0' }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Reservations -->
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h2 class="h6 fw-bold mb-0"><i class="fas fa-bed me-2 text-primary"></i>Reservations</h2>
+              <div class="btn-group btn-group-sm">
+                <button class="btn btn-outline-primary" (click)="openReservationForm('hotel')" [disabled]="busy">
+                  <i class="fas fa-plus me-1"></i>Stay
+                </button>
+                <button class="btn btn-outline-primary" (click)="openReservationForm('restaurant')" [disabled]="busy">
+                  <i class="fas fa-plus me-1"></i>Table
+                </button>
+              </div>
+            </div>
+            <p class="small text-secondary">Keep the hotels and restaurants you've booked together with your plan.</p>
+            @if (reservationsError) {
+              <p class="small text-danger">Reservations couldn't be loaded right now.</p>
+            }
+
+            @if (showReservationForm) {
+              <form class="inline-form mb-3" (ngSubmit)="addReservation()">
+                <div class="row g-2">
+                  <div class="col-12">
+                    <label class="form-label small" for="res-name">{{ reservationForm.type === 'hotel' ? 'Hotel / stay' : 'Restaurant' }}</label>
+                    <input id="res-name" class="form-control form-control-sm" name="name" [(ngModel)]="reservationForm.name" required maxlength="200">
+                  </div>
+                  <div class="col-12">
+                    <input class="form-control form-control-sm" name="address" [(ngModel)]="reservationForm.address" placeholder="Address (optional)" maxlength="300">
+                  </div>
+                  @if (reservationForm.type === 'hotel') {
+                    <div class="col-6">
+                      <label class="form-label small" for="res-in">Check-in</label>
+                      <input id="res-in" type="date" class="form-control form-control-sm" name="checkIn" [(ngModel)]="reservationForm.checkIn" required>
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small" for="res-out">Check-out</label>
+                      <input id="res-out" type="date" class="form-control form-control-sm" name="checkOut" [(ngModel)]="reservationForm.checkOut" [min]="reservationForm.checkIn" required>
+                    </div>
+                    <div class="col-4">
+                      <label class="form-label small" for="res-rooms">Rooms</label>
+                      <input id="res-rooms" type="number" min="1" class="form-control form-control-sm" name="rooms" [(ngModel)]="reservationForm.rooms">
+                    </div>
+                  } @else {
+                    <div class="col-6">
+                      <label class="form-label small" for="res-date">Date</label>
+                      <input id="res-date" type="date" class="form-control form-control-sm" name="date" [(ngModel)]="reservationForm.date" required>
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small" for="res-time">Time</label>
+                      <input id="res-time" type="time" class="form-control form-control-sm" name="time" [(ngModel)]="reservationForm.time" required>
+                    </div>
+                  }
+                  <div class="col-4">
+                    <label class="form-label small" for="res-guests">Guests</label>
+                    <input id="res-guests" type="number" min="1" class="form-control form-control-sm" name="guests" [(ngModel)]="reservationForm.guests">
+                  </div>
+                  <div class="col-4">
+                    <label class="form-label small" for="res-cost">Cost ({{ trip.currency || 'USD' }})</label>
+                    <input id="res-cost" type="number" min="0" class="form-control form-control-sm" name="totalCost" [(ngModel)]="reservationForm.totalCost">
+                  </div>
+                  <div class="col-12">
+                    <input class="form-control form-control-sm" name="confirmationNumber" [(ngModel)]="reservationForm.confirmationNumber"
+                           placeholder="Confirmation number (optional)" maxlength="100">
+                  </div>
+                  <div class="col-12">
+                    <input class="form-control form-control-sm" name="specialRequests" [(ngModel)]="reservationForm.specialRequests"
+                           placeholder="Notes (optional)" maxlength="1000">
+                  </div>
+                  <div class="col-12 d-flex gap-2">
+                    <button type="submit" class="btn btn-sm btn-primary-custom" [disabled]="busy">Save</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showReservationForm = false">Cancel</button>
+                  </div>
+                </div>
+              </form>
+            }
+
+            @if (reservations.length === 0 && !showReservationForm) {
+              <p class="small text-secondary fst-italic mb-0">No reservations yet.</p>
+            }
+            <ul class="list-unstyled mb-0">
+              @for (r of reservations; track r.id) {
+                <li class="reservation" [class.cancelled]="r.status === 'cancelled'">
+                  <div class="d-flex justify-content-between gap-2">
+                    <div class="fw-semibold small">
+                      <i class="fas me-1" [class.fa-bed]="r.type === 'hotel'" [class.fa-utensils]="r.type === 'restaurant'"></i>{{ r.name }}
+                    </div>
+                    <span class="badge" [class.bg-success]="r.status === 'confirmed'" [class.bg-warning]="r.status === 'pending'"
+                          [class.text-dark]="r.status === 'pending'" [class.bg-secondary]="r.status === 'cancelled'">{{ r.status }}</span>
+                  </div>
+                  <div class="small text-secondary">
+                    @if (r.type === 'hotel') {
+                      {{ r.checkIn | date:'MMM d' }} → {{ r.checkOut | date:'MMM d' }} · {{ r.rooms }} {{ r.rooms === 1 ? 'room' : 'rooms' }}
+                    } @else {
+                      {{ r.date | date:'EEE, MMM d' }} at {{ r.time }} · {{ r.guests }} {{ r.guests === 1 ? 'guest' : 'guests' }}
+                    }
+                    @if (r.totalCost) { · {{ r.totalCost | currency:r.currency:'symbol':'1.0-0' }} }
+                  </div>
+                  @if (r.address) { <div class="small text-secondary"><i class="fas fa-map-marker-alt me-1"></i>{{ r.address }}</div> }
+                  @if (r.confirmationNumber) { <div class="small">Confirmation: <code>{{ r.confirmationNumber }}</code></div> }
+                  @if (r.specialRequests) { <div class="small text-secondary fst-italic">{{ r.specialRequests }}</div> }
+                  @if (r.status !== 'cancelled') {
+                    <div class="mt-1 d-flex gap-3">
+                      @if (r.status === 'pending') {
+                        <button class="btn btn-link btn-sm p-0 text-success" (click)="confirmReservation(r)" [disabled]="busy">Mark confirmed</button>
+                      }
+                      <button class="btn btn-link btn-sm p-0 text-danger" (click)="cancelReservation(r)" [disabled]="busy">Mark cancelled</button>
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+</div>

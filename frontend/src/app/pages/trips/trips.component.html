@@ -1,3 +1,61 @@
-<div class="container-fluid p-0 h-100">
-  <app-trip-planner></app-trip-planner>
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <h1 class="h2 fw-bold text-white mb-1">My Trips</h1>
+      <p class="text-white opacity-75 mb-0">Everything you've planned, in one place.</p>
+    </div>
+    <a class="btn btn-light fw-semibold" routerLink="/trips/new">
+      <i class="fas fa-plus me-2"></i>Plan a new trip
+    </a>
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5">
+      <div class="spinner-border text-light" role="status"><span class="visually-hidden">Loading...</span></div>
+    </div>
+  } @else if (loadError) {
+    <div class="alert alert-danger d-flex justify-content-between align-items-center">
+      <span><i class="fas fa-exclamation-circle me-2"></i>{{ loadError }}</span>
+      <button class="btn btn-sm btn-outline-danger" (click)="load()">Retry</button>
+    </div>
+  } @else if (trips.length === 0) {
+    <div class="card border-0 shadow-sm text-center p-5">
+      <i class="fas fa-suitcase-rolling fa-3x text-primary mb-3"></i>
+      <h2 class="h4 fw-bold">No trips yet</h2>
+      <p class="text-secondary mb-4">Let the AI planner draft an itinerary for you, or build one yourself.</p>
+      <div class="d-flex justify-content-center gap-2 flex-wrap">
+        <a class="btn btn-primary-custom" routerLink="/trips/new"><i class="fas fa-magic me-2"></i>Plan a trip</a>
+        <a class="btn btn-outline-primary" routerLink="/discover"><i class="fas fa-compass me-2"></i>Find inspiration</a>
+      </div>
+    </div>
+  } @else {
+    <div class="filter-bar mb-3">
+      @for (f of filters; track f.value) {
+        @if (f.value === 'all' || count(f.value) > 0) {
+          <button type="button" class="btn btn-sm" [class.btn-light]="filter === f.value"
+                  [class.btn-outline-light]="filter !== f.value" (click)="filter = f.value">
+            {{ f.label }} <span class="ms-1 opacity-75">{{ count(f.value) }}</span>
+          </button>
+        }
+      }
+    </div>
+
+    <div class="row g-3 mb-4">
+      @for (trip of visibleTrips; track trip.id) {
+        <div class="col-sm-6 col-lg-4 col-xl-3">
+          <app-trip-card [trip]="trip" />
+        </div>
+      }
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="fas fa-globe-europe me-2 text-primary"></i>Your trips on the map</h2>
+        <app-map height="380px" [points]="points" />
+        @if (pointsLoaded && points.length < trips.length) {
+          <p class="small text-secondary mt-2 mb-0">Some destinations couldn't be located on the map.</p>
+        }
+      </div>
+    </div>
+  }
 </div>

@@ -62,6 +62,10 @@ export class UserService {
     );
   }
 
+  changePassword(currentPassword: string, newPassword: string): Observable<unknown> {
+    return this.http.put(`${this.apiUrl}/password`, { current_password: currentPassword, new_password: newPassword });
+  }
+
   deleteProfile(): Observable<unknown> {
     return this.http.delete(`${this.apiUrl}/profile`).pipe(tap(() => this.logout()));
   }
@@ -83,32 +87,5 @@ export class UserService {
 
   isLoggedIn(): boolean {
     return !!localStorage.getItem('authToken');
-  }
-
-  // Mock data for development
-  getMockUser(): User {
-    return {
-      id: '1',
-      email: 'sarah.johnson@example.com',
-      firstName: 'Sarah',
-      lastName: 'Johnson',
-      profilePicture: '',
-      bio: 'Passionate solo traveler who loves discovering hidden gems and authentic local experiences. Always looking for new adventures and connections.',
-      location: 'San Francisco, CA',
-      joinDate: 'March 2023',
-      preferences: {
-        travelStyle: ['Backpacker', 'Cultural', 'Foodie'],
-        budgetRange: '$50 - $150 per day',
-        interests: ['Museums', 'Hiking', 'Local Food', 'Photography']
-      },
-      stats: {
-        tripsCount: 12,
-        countriesVisited: 28,
-        milesTraversed: 156000,
-        connectionsCount: 45,
-        matchesCount: 18,
-        rating: 4.9
-      }
-    };
   }
 }

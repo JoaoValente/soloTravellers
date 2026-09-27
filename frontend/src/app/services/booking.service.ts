@@ -1,37 +1,65 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
+import { toReservation } from '../core/mappers';
 
-export interface BookingRequest {
+/**
+ * A hotel stay or restaurant table the traveller has reserved elsewhere and
+ * records against a trip. There is no booking provider integration yet, so
+ * nothing here books anything on the traveller's behalf.
+ */
+export interface Reservation {
+  id: string;
+  tripId: string;
   type: 'hotel' | 'restaurant';
   name: string;
-  location: string;
+  address: string;
+  city: string;
+  /** Hotels */
+  checkIn: string;
+  checkOut: string;
+  rooms: number;
+  /** Restaurants */
   date: string;
-  time?: string;
-  guests?: number;
+  time: string;
+  guests: number;
+  totalCost: number;
+  currency: string;
+  status: 'pending' | 'confirmed' | 'cancelled';
+  confirmationNumber: string;
+  specialRequests: string;
+  createdAt: string;
+}
+
+export interface HotelReservationInput {
+  tripId?: string;
+  name: string;
+  address?: string;
+  city?: string;
+  checkIn: string;
+  checkOut: string;
   rooms?: number;
-  checkIn?: string;
-  checkOut?: string;
+  guests?: number;
+  totalCost?: number;
+  currency?: string;
+  confirmationNumber?: string;
   specialRequests?: string;
 }
 
-export interface Booking {
-  id: string;
-  type: 'hotel' | 'restaurant';
+export interface RestaurantReservationInput {
+  tripId?: string;
   name: string;
-  location: string;
+  address?: string;
+  city?: string;
   date: string;
-  time?: string;
+  time: string;
   guests?: number;
-  rooms?: number;
-  checkIn?: string;
-  checkOut?: string;
-  specialRequests?: string;
-  status: 'confirmed' | 'pending' | 'cancelled';
+  totalCost?: number;
+  currency?: string;
   confirmationNumber?: string;
-  totalPrice?: number;
-  createdAt: string;
+  specialRequests?: string;
 }
 
 @Injectable({
@@ -42,56 +70,60 @@ export class BookingService {
 
   constructor(private http: HttpClient) { }
 
-  bookHotel(hotelData: BookingRequest): Observable<Booking> {
-    return this.http.post<Booking>(`${this.apiUrl}/hotels`, hotelData);
+  getReservations(): Observable<Reservation[]> {
+    return this.http.get<{ bookings: unknown[] }>(this.apiUrl)
+      .pipe(map(response => response.bookings.map(toReservation)));
   }
 
-  bookRestaurant(restaurantData: BookingRequest): Observable<Booking> {
-    return this.http.post<Booking>(`${this.apiUrl}/restaurants`, restaurantData);
+  getTripReservations(tripId: string): Observable<Reservation[]> {
+    return this.http.get<{ bookings: unknown[] }>(`${this.apiUrl}/trip/${encodeURIComponent(tripId)}`)
+      .pipe(map(response => response.bookings.map(toReservation)));
   }
 
-  getBookings(): Observable<Booking[]> {
-    return this.http.get<Booking[]>(this.apiUrl);
+  addHotel(input: HotelReservationInput): Observable<Reservation> {
+    const body = {
+      trip_id: input.tripId || '',
+      name: input.name,
+      address: input.address || '',
+      city: input.city || '',
+      check_in: input.checkIn,
+      check_out: input.checkOut,
+      rooms: input.rooms || 1,
+      guests: input.guests || 1,
+      total_price: input.totalCost || 0,
+      currency: input.currency || 'USD',
+      confirmation_number: input.confirmationNumber || '',
+      special_requests: input.specialRequests || ''
+    };
+    return this.http.post<{ booking: unknown }>(`${this.apiUrl}/hotels`, body)
+      .pipe(map(response => toReservation(response.booking)));
   }
 
-  getBooking(id: string): Observable<Booking> {
-    return this.http.get<Booking>(`${this.apiUrl}/${id}`);
+  addRestaurant(input: RestaurantReservationInput): Observable<Reservation> {
+    const body = {
+      trip_id: input.tripId || '',
+      name: input.name,
+      address: input.address || '',
+      city: input.city || '',
+      date: input.date,
+      time: input.time,
+      guests: input.guests || 1,
+      total_price: input.totalCost || 0,
+      currency: input.currency || 'USD',
+      confirmation_number: input.confirmationNumber || '',
+      special_requests: input.specialRequests || ''
+    };
+    return this.http.post<{ booking: unknown }>(`${this.apiUrl}/restaurants`, body)
+      .pipe(map(response => toReservation(response.booking)));
   }
 
-  cancelBooking(id: string): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/${id}`);
+  confirm(id: string): Observable<Reservation> {
+    return this.http.post<{ booking: unknown }>(`${this.apiUrl}/${encodeURIComponent(id)}/confirm`, {})
+      .pipe(map(response => toReservation(response.booking)));
   }
 
-  // Mock data for development
-  getMockBookings(): Booking[] {
-    return [
-      {
-        id: '1',
-        type: 'hotel',
-        name: 'Hotel Paris',
-        location: 'Paris, France',
-        date: '2024-07-15',
-        checkIn: '2024-07-15',
-        checkOut: '2024-07-18',
-        rooms: 1,
-        status: 'confirmed',
-        confirmationNumber: 'HP123456',
-        totalPrice: 450,
-        createdAt: '2024-07-10'
-      },
-      {
-        id: '2',
-        type: 'restaurant',
-        name: 'Le Bernardin',
-        location: 'Paris, France',
-        date: '2024-07-16',
-        time: '19:30',
-        guests: 2,
-        status: 'confirmed',
-        confirmationNumber: 'LB789012',
-        totalPrice: 120,
-        createdAt: '2024-07-10'
-      }
-    ];
+  cancel(id: string): Observable<Reservation> {
+    return this.http.delete<{ booking: unknown }>(`${this.apiUrl}/${encodeURIComponent(id)}`)
+      .pipe(map(response => toReservation(response.booking)));
   }
 }

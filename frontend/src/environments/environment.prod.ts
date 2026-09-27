@@ -1,5 +1,6 @@
 export const environment = {
   production: true,
-  apiUrl: 'http://localhost:8080',
-  useMockData: false
+  // Same origin: the frontend's nginx proxies /api/ to the gateway, so the built
+  // app works on whatever host serves it.
+  apiUrl: ''
 };

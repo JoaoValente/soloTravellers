@@ -1,13 +1,13 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TripService, Destination } from '../../services/trip.service';
 import { ImageService } from '../../services/image.service';
-import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-discover',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './discover.component.html',
   styleUrl: './discover.component.css'
 })
@@ -17,6 +17,8 @@ export class DiscoverComponent implements OnInit {
   loading = true;
   loadError = '';
   
+  readonly Math = Math;
+
   searchQuery = '';
   selectedCategory = '';
   selectedBudget = '';
@@ -44,12 +46,8 @@ export class DiscoverComponent implements OnInit {
       },
       error: (error) => {
         console.error('Error loading destinations:', error);
-        if (environment.useMockData) {
-          this.destinations = this.tripService.getMockDestinations();
-        } else {
-          this.destinations = [];
-          this.loadError = 'Could not load destinations. Please try again in a moment.';
-        }
+        this.destinations = [];
+        this.loadError = 'Could not load destinations. Please try again in a moment.';
         this.filteredDestinations = [...this.destinations];
         this.loading = false;
       }

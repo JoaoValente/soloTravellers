@@ -1,258 +1,196 @@
-<div class="profile-page">
-  <div class="container-fluid px-3 py-2">
-    <!-- Compact Profile Header -->
-    <div class="row mb-3">
-      <div class="col-12">
-        <div class="profile-header card border-0 glass-effect">
-          <div class="profile-cover position-relative">
-            <div class="cover-gradient"></div>
-            <div class="profile-info d-flex align-items-center p-3">
-              <div class="profile-avatar position-relative me-3">
-                <img [src]="getProfileImage()" 
-                     (error)="onImageError($event, 'profile')"
-                     class="rounded-circle border border-3 border-white" 
-                     alt="Profile Picture" 
-                     width="60" height="60">
-                <button class="btn btn-sm btn-primary position-absolute bottom-0 end-0 rounded-circle p-1">
-                  <i class="fas fa-camera"></i>
-                </button>
-              </div>
-              <div class="flex-grow-1 text-white">
-                <h4 class="fw-bold mb-1">{{ user?.firstName }} {{ user?.lastName }}</h4>
-                <p class="mb-1 opacity-75 small">
-                  <i class="fas fa-map-marker-alt me-1"></i>{{ user?.location }} • 
-                  <i class="fas fa-calendar me-1"></i>Joined {{ user?.joinDate }}
-                </p>
-                <div class="d-flex gap-1 flex-wrap">
-                  <span class="badge bg-light text-dark small">
-                    <i class="fas fa-plane me-1"></i>{{ user?.stats?.tripsCount }} Trips
-                  </span>
-                  <span class="badge bg-light text-dark small">
-                    <i class="fas fa-globe me-1"></i>{{ user?.stats?.countriesVisited }} Cities Visited
-                  </span>
-                  <span class="badge bg-light text-dark small">
-                    <i class="fas fa-heart me-1"></i>{{ user?.stats?.matchesCount }} Matches
-                  </span>
-                  <span class="badge bg-light text-dark small">
-                    <i class="fas fa-star me-1"></i>{{ user?.stats?.rating }} Rating
-                  </span>
-                </div>
-              </div>
-              <div class="d-flex gap-2">
-                <button class="btn btn-outline-light btn-sm">
-                  <i class="fas fa-edit me-1"></i>Edit
-                </button>
-                <button class="btn btn-light btn-sm">
-                  <i class="fas fa-share me-1"></i>Share
-                </button>
-              </div>
-            </div>
-          </div>
+<div class="container py-4">
+  @if (loading && !user) {
+    <div class="text-center py-5">
+      <div class="spinner-border text-light" role="status"><span class="visually-hidden">Loading...</span></div>
+    </div>
+  } @else if (loadError && !user) {
+    <div class="alert alert-danger d-flex justify-content-between align-items-center">
+      <span><i class="fas fa-exclamation-circle me-2"></i>{{ loadError }}</span>
+      <button class="btn btn-sm btn-outline-danger" (click)="load()">Retry</button>
+    </div>
+  } @else if (user) {
+    <!-- Header -->
+    <div class="card border-0 shadow-sm overflow-hidden mb-4">
+      <div class="profile-cover"></div>
+      <div class="card-body d-flex flex-wrap align-items-end gap-3 profile-head">
+        <img [src]="profileImage" (error)="onImageError($event)" class="avatar rounded-circle border border-4 border-white shadow-sm"
+             width="96" height="96" alt="">
+        <div class="flex-grow-1">
+          <h1 class="h3 fw-bold mb-1">{{ fullName }}</h1>
+          <p class="text-secondary small mb-0">
+            @if (user.location) { <span class="me-3"><i class="fas fa-map-marker-alt me-1"></i>{{ user.location }}</span> }
+            <span class="me-3"><i class="far fa-envelope me-1"></i>{{ user.email }}</span>
+            @if (user.joinDate) { <span><i class="far fa-calendar me-1"></i>Joined {{ user.joinDate | date:'MMMM y' }}</span> }
+          </p>
         </div>
+        @if (!editing) {
+          <button class="btn btn-primary-custom" (click)="startEdit()"><i class="fas fa-pen me-2"></i>Edit profile</button>
+        }
       </div>
     </div>
 
-    <div class="row profile-equal-heights">
-      <!-- Left Column -->
-      <div class="col-lg-4 mb-3">
-        <!-- About Section -->
-        <div class="card border-0 glass-effect mb-3">
-          <div class="card-body p-3">
-            <h6 class="card-title fw-bold mb-2">
-              <i class="fas fa-user me-2 text-primary"></i>About Me
-            </h6>
-            <p class="text-muted small">
-              {{ user?.bio }}
-            </p>
-            <div class="travel-stats mt-3">
-              <div class="row g-2">
-                <div class="col-6">
-                  <div class="stat-item text-center p-2 rounded bg-light">
-                    <h5 class="text-primary mb-0">{{ user?.stats?.countriesVisited }}</h5>
-                    <small class="text-muted">Countries</small>
+    @if (saved) {
+      <div class="alert alert-success alert-dismissible">
+        <i class="fas fa-check-circle me-2"></i>Profile saved.
+        <button type="button" class="btn-close" (click)="saved = false" aria-label="Dismiss"></button>
+      </div>
+    }
+
+    <div class="row g-4">
+      <div class="col-lg-4">
+        @if (editing) {
+          <!-- Edit form -->
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+              <h2 class="h6 fw-bold mb-3">Edit profile</h2>
+              @if (formError) { <div class="alert alert-danger py-2 small">{{ formError }}</div> }
+              <form (ngSubmit)="save()">
+                <div class="row g-2 mb-2">
+                  <div class="col-6">
+                    <label class="form-label small" for="pf-first">First name</label>
+                    <input id="pf-first" class="form-control form-control-sm" name="firstName" [(ngModel)]="form.firstName" required maxlength="60">
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small" for="pf-last">Last name</label>
+                    <input id="pf-last" class="form-control form-control-sm" name="lastName" [(ngModel)]="form.lastName" required maxlength="60">
                   </div>
                 </div>
-                <div class="col-6">
-                  <div class="stat-item text-center p-2 rounded bg-light">
-                    <h5 class="text-success mb-0">{{ (user?.stats?.milesTraversed || 0) / 1000 }}k</h5>
-                    <small class="text-muted">Miles</small>
+                <div class="mb-2">
+                  <label class="form-label small" for="pf-location">Home base</label>
+                  <input id="pf-location" class="form-control form-control-sm" name="location" [(ngModel)]="form.location" maxlength="120" placeholder="City, country">
+                </div>
+                <div class="mb-2">
+                  <label class="form-label small" for="pf-bio">About me</label>
+                  <textarea id="pf-bio" class="form-control form-control-sm" rows="3" name="bio" [(ngModel)]="form.bio" maxlength="1000"></textarea>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label small" for="pf-photo">Photo link</label>
+                  <input id="pf-photo" type="url" class="form-control form-control-sm" name="profilePicture" [(ngModel)]="form.profilePicture"
+                         maxlength="500" placeholder="https://...">
+                </div>
+                <div class="mb-3">
+                  <div class="form-label small">Travel style</div>
+                  <div class="chip-list">
+                    @for (style of travelStyles; track style) {
+                      <button type="button" class="chip" [class.active]="form.travelStyle.includes(style)"
+                              [attr.aria-pressed]="form.travelStyle.includes(style)" (click)="toggle(form.travelStyle, style)">{{ style }}</button>
+                    }
                   </div>
                 </div>
+                <div class="mb-3">
+                  <label class="form-label small" for="pf-budget">Typical budget</label>
+                  <select id="pf-budget" class="form-select form-select-sm" name="budgetRange" [(ngModel)]="form.budgetRange">
+                    <option value="">Not set</option>
+                    @for (range of budgetRanges; track range) { <option [value]="range">{{ range }}</option> }
+                  </select>
+                </div>
+                <div class="mb-3">
+                  <div class="form-label small">Interests</div>
+                  <div class="chip-list">
+                    @for (interest of interestOptions; track interest) {
+                      <button type="button" class="chip" [class.active]="form.interests.includes(interest)"
+                              [attr.aria-pressed]="form.interests.includes(interest)" (click)="toggle(form.interests, interest)">{{ interest }}</button>
+                    }
+                  </div>
+                </div>
+                <div class="d-flex gap-2">
+                  <button type="submit" class="btn btn-primary-custom btn-sm" [disabled]="saving">{{ saving ? 'Saving...' : 'Save' }}</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm" (click)="editing = false">Cancel</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        } @else {
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+              <h2 class="h6 fw-bold mb-2">About me</h2>
+              @if (user.bio) { <p class="small text-secondary mb-3">{{ user.bio }}</p> }
+              @else { <p class="small text-secondary fst-italic mb-3">Tell other travellers a bit about yourself. <a href="" (click)="$event.preventDefault(); startEdit()">Add a bio</a></p> }
+
+              <div class="row g-2 text-center mb-3">
+                <div class="col-4"><div class="mini-stat"><div class="fw-bold">{{ tripCount }}</div><small>Trips</small></div></div>
+                <div class="col-4"><div class="mini-stat"><div class="fw-bold">{{ completedCount }}</div><small>Completed</small></div></div>
+                <div class="col-4"><div class="mini-stat"><div class="fw-bold">{{ destinationsCount }}</div><small>Places</small></div></div>
+              </div>
+
+              <h3 class="h6 fw-bold mb-2">Travel preferences</h3>
+              <div class="small mb-2">
+                <div class="text-secondary mb-1">Style</div>
+                @for (style of user.preferences?.travelStyle ?? []; track style) { <span class="badge bg-primary me-1 mb-1">{{ style }}</span> }
+                @empty { <span class="text-secondary fst-italic">Not set</span> }
+              </div>
+              <div class="small mb-2">
+                <div class="text-secondary mb-1">Budget</div>
+                {{ user.preferences?.budgetRange || 'Not set' }}
+              </div>
+              <div class="small">
+                <div class="text-secondary mb-1">Interests</div>
+                @for (interest of user.preferences?.interests ?? []; track interest) { <span class="badge bg-info text-dark me-1 mb-1">{{ interest }}</span> }
+                @empty { <span class="text-secondary fst-italic">Not set</span> }
               </div>
             </div>
           </div>
-        </div>
+        }
 
-        <!-- Travel Preferences -->
-        <div class="card border-0 glass-effect mb-3">
-          <div class="card-body p-3">
-            <h6 class="card-title fw-bold mb-2">
-              <i class="fas fa-heart me-2 text-danger"></i>Travel Preferences
-            </h6>
-            <div class="preferences-list">
-              <div class="preference-item mb-2">
-                <label class="form-label fw-semibold small">Travel Style</label>
-                <div class="d-flex flex-wrap gap-1">
-                  <span class="badge bg-primary" *ngFor="let style of user?.preferences?.travelStyle">{{ style }}</span>
-                </div>
-              </div>
-              <div class="preference-item mb-2">
-                <label class="form-label fw-semibold small">Budget Range</label>
-                <div class="progress" style="height: 6px;">
-                  <div class="progress-bar bg-primary" style="width: 60%"></div>
-                </div>
-                <small class="text-muted">{{ user?.preferences?.budgetRange }}</small>
-              </div>
-              <div class="preference-item">
-                <label class="form-label fw-semibold small">Interests</label>
-                <div class="d-flex flex-wrap gap-1">
-                  <span class="badge bg-info" *ngFor="let interest of user?.preferences?.interests">{{ interest }}</span>
-                </div>
-              </div>
+        <!-- Password -->
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center">
+              <h2 class="h6 fw-bold mb-0"><i class="fas fa-lock me-2 text-secondary"></i>Password</h2>
+              @if (!showPassword) {
+                <button class="btn btn-sm btn-outline-secondary" (click)="showPassword = true; passwordMessage = ''">Change</button>
+              }
             </div>
+            @if (passwordMessage) { <div class="small text-success mt-2">{{ passwordMessage }}</div> }
+            @if (showPassword) {
+              <form class="mt-3" (ngSubmit)="changePassword()">
+                @if (passwordError) { <div class="alert alert-danger py-2 small">{{ passwordError }}</div> }
+                <input type="password" class="form-control form-control-sm mb-2" name="currentPassword" [(ngModel)]="currentPassword"
+                       placeholder="Current password" autocomplete="current-password" required>
+                <input type="password" class="form-control form-control-sm mb-2" name="newPassword" [(ngModel)]="newPassword"
+                       placeholder="New password (8+ characters)" autocomplete="new-password" minlength="8" required>
+                <div class="d-flex gap-2">
+                  <button type="submit" class="btn btn-sm btn-primary-custom">Update password</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showPassword = false; passwordError = ''">Cancel</button>
+                </div>
+              </form>
+            }
           </div>
         </div>
       </div>
 
-      <!-- Right Column -->
+      <!-- Trips and map -->
       <div class="col-lg-8">
-        <!-- Main Content -->
-        <div class="row g-4">
-          <!-- My Trips Section -->
-          <div class="col-12 my-trips-section">
-            <div class="card border-0 glass-effect h-100">
-              <div class="card-body">
-                <h5 class="mb-3 fw-bold">
-                  <i class="fas fa-map-marked-alt me-2"></i>My Trips
-                </h5>
-                <div class="row h-100">
-                  <!-- Left Side - Trip List -->
-                  <div class="col-lg-6">
-                    <div class="row g-3">
-                      <div class="col-12">
-                        <div class="trip-card card border-0 glass-effect">
-                          <div class="trip-image position-relative">
-                            <img src="https://images.unsplash.com/photo-1431274172761-fca41d930114?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80" 
-                                 class="card-img-top trip-img" alt="Paris Trip" style="height: 120px; object-fit: cover;"
-                                 (error)="onImageError($event, 'destination')">
-                            <div class="trip-status position-absolute top-0 end-0 m-2">
-                              <span class="badge bg-success">Completed</span>
-                            </div>
-                          </div>
-                          <div class="card-body p-3">
-                            <h6 class="card-title fw-bold mb-1">Paris Adventure</h6>
-                            <p class="text-muted mb-2 small">
-                              <i class="fas fa-calendar me-1"></i>March 15-22, 2024
-                            </p>
-                            <div class="trip-actions d-flex gap-2">
-                              <button class="btn btn-outline-primary btn-sm">
-                                <i class="fas fa-eye me-1"></i>View
-                              </button>
-                              <button class="btn btn-outline-secondary btn-sm">
-                                <i class="fas fa-share me-1"></i>Share
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div class="col-12">
-                        <div class="trip-card card border-0 glass-effect">
-                          <div class="trip-image position-relative">
-                            <img src="https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2094&q=80" 
-                                 class="card-img-top trip-img" alt="Tokyo Trip" style="height: 120px; object-fit: cover;"
-                                 (error)="onImageError($event, 'destination')">
-                            <div class="trip-status position-absolute top-0 end-0 m-2">
-                              <span class="badge bg-primary">Upcoming</span>
-                            </div>
-                          </div>
-                          <div class="card-body p-3">
-                            <h6 class="card-title fw-bold mb-1">Tokyo Explorer</h6>
-                            <p class="text-muted mb-2 small">
-                              <i class="fas fa-calendar me-1"></i>July 8-18, 2024
-                            </p>
-                            <div class="trip-actions d-flex gap-2">
-                              <button class="btn btn-primary btn-sm">
-                                <i class="fas fa-edit me-1"></i>Edit
-                              </button>
-                              <button class="btn btn-outline-info btn-sm">
-                                <i class="fas fa-users me-1"></i>Buddy
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div class="col-12">
-                        <div class="trip-card card border-0 glass-effect">
-                          <div class="trip-image position-relative">
-                            <img src="https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80" 
-                                 class="card-img-top trip-img" alt="New York Trip" style="height: 120px; object-fit: cover;"
-                                 (error)="onImageError($event, 'destination')">
-                            <div class="trip-status position-absolute top-0 end-0 m-2">
-                              <span class="badge bg-warning">Planning</span>
-                            </div>
-                          </div>
-                          <div class="card-body p-3">
-                            <h6 class="card-title fw-bold mb-1">New York City</h6>
-                            <p class="text-muted mb-2 small">
-                              <i class="fas fa-calendar me-1"></i>September 12-19, 2024
-                            </p>
-                            <div class="trip-actions d-flex gap-2">
-                              <button class="btn btn-warning btn-sm">
-                                <i class="fas fa-edit me-1"></i>Plan
-                              </button>
-                              <button class="btn btn-outline-secondary btn-sm">
-                                <i class="fas fa-share me-1"></i>Share
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Right Side - Interactive Map -->
-                  <div class="col-lg-6">
-                    <div class="trips-map-container h-100 position-relative">
-                      <!-- Real Interactive Map using Leaflet + OSM -->
-                      <app-map 
-                        [height]="'100%'"
-                        [showUserTrips]="true"
-                        [showCountriesVisited]="true"
-                        [initialCenter]="{ lat: 40, lng: 20 }"
-                        [initialZoom]="3">
-                      </app-map>
-                      
-                      <!-- Map Legend -->
-                      <div class="position-absolute bottom-0 start-0 m-3" style="z-index: 1000;">
-                        <div class="card border-0 glass-effect">
-                          <div class="card-body p-3">
-                            <h6 class="mb-2 fw-bold small">
-                              <i class="fas fa-map me-1 text-primary"></i>Trip Locations
-                            </h6>
-                            <div class="small">
-                              <div class="mb-1 d-flex align-items-center">
-                                <i class="fas fa-circle text-success me-2"></i>Completed
-                              </div>
-                              <div class="mb-1 d-flex align-items-center">
-                                <i class="fas fa-circle text-primary me-2"></i>Upcoming
-                              </div>
-                              <div class="d-flex align-items-center">
-                                <i class="fas fa-circle text-warning me-2"></i>Planning
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <h2 class="h6 fw-bold mb-3"><i class="fas fa-globe-americas me-2 text-primary"></i>My travel map</h2>
+            <app-map height="320px" [points]="points" />
+            <div class="small text-secondary mt-2 d-flex flex-wrap gap-3">
+              <span><i class="fas fa-circle" style="color:#0d6efd"></i> Upcoming</span>
+              <span><i class="fas fa-circle" style="color:#6f42c1"></i> Happening now</span>
+              <span><i class="fas fa-circle" style="color:#198754"></i> Completed</span>
             </div>
+          </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h2 class="h6 fw-bold mb-0"><i class="fas fa-suitcase me-2 text-primary"></i>My trips</h2>
+              <a routerLink="/trips" class="btn btn-sm btn-outline-primary">View all</a>
+            </div>
+            @if (trips.length === 0) {
+              <p class="text-secondary small mb-0">No trips yet. <a routerLink="/trips/new">Plan your first one</a>.</p>
+            } @else {
+              <div class="row g-3">
+                @for (trip of trips.slice(0, 4); track trip.id) {
+                  <div class="col-md-6"><app-trip-card [trip]="trip" /></div>
+                }
+              </div>
+            }
           </div>
         </div>
       </div>
     </div>
-  </div>
+  }
 </div>

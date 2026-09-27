@@ -33,9 +33,9 @@
       <div class="mb-4">
         <label class="form-label text-white-50" for="password">Password</label>
         <input id="password" name="password" type="password" class="form-control" [(ngModel)]="password" required
-               [minlength]="mode === 'register' ? 6 : 1"
+               [minlength]="mode === 'register' ? 8 : 1"
                [attr.autocomplete]="mode === 'login' ? 'current-password' : 'new-password'">
-        <div class="form-text text-white-50" *ngIf="mode === 'register'">At least 6 characters.</div>
+        <div class="form-text text-white-50" *ngIf="mode === 'register'">At least 8 characters.</div>
       </div>
 
       <button type="submit" class="btn btn-primary-custom w-100 py-2" [disabled]="form.invalid || submitting">

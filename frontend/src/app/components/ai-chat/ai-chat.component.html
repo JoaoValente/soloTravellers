@@ -1,0 +1,53 @@
+@if (panel.isOpen()) {
+  <section class="chat-panel shadow-lg" role="dialog" aria-label="AI travel assistant">
+    <header class="chat-header">
+      <div class="d-flex align-items-center">
+        <i class="fas fa-robot me-2"></i>
+        <div>
+          <div class="fw-semibold">AI Travel Assistant</div>
+          <small class="opacity-75">Runs on a local model, so answers can take a few seconds</small>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm btn-link text-white" (click)="panel.close()" aria-label="Close chat">
+        <i class="fas fa-times"></i>
+      </button>
+    </header>
+
+    <div class="chat-messages" #messageList>
+      @for (message of messages; track $index) {
+        <div class="chat-row" [class.from-user]="message.role === 'user'">
+          <div class="chat-bubble" [class.user]="message.role === 'user'" [class.error]="message.error">{{ message.text }}</div>
+        </div>
+        @if (message.fallback) {
+          <div class="chat-note">The AI model is offline, so this is a generic answer.</div>
+        }
+      }
+      @if (sending) {
+        <div class="chat-row">
+          <div class="chat-bubble typing"><span></span><span></span><span></span></div>
+        </div>
+      }
+      @if (messages.length === 1) {
+        <div class="chat-suggestions">
+          @for (suggestion of suggestions; track suggestion) {
+            <button type="button" class="btn btn-sm btn-outline-primary" (click)="send(suggestion)">{{ suggestion }}</button>
+          }
+        </div>
+      }
+    </div>
+
+    <form class="chat-input" (ngSubmit)="send()">
+      <textarea class="form-control" rows="1" name="draft" [(ngModel)]="draft" maxlength="2000"
+                placeholder="Ask about places, food, safety, budget..." (keydown)="onKeydown($event)"
+                [disabled]="sending"></textarea>
+      <button type="submit" class="btn btn-primary-custom" [disabled]="sending || !draft.trim()" aria-label="Send">
+        <i class="fas fa-paper-plane"></i>
+      </button>
+    </form>
+  </section>
+}
+
+<button type="button" class="chat-fab btn btn-primary-custom rounded-circle shadow-lg" (click)="panel.toggle()"
+        [attr.aria-label]="panel.isOpen() ? 'Close AI assistant' : 'Open AI assistant'" title="AI Travel Assistant">
+  <i class="fas fa-lg" [class.fa-robot]="!panel.isOpen()" [class.fa-times]="panel.isOpen()"></i>
+</button>

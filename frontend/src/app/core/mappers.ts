@@ -1,5 +1,6 @@
 import type { Destination, Trip, DayItinerary, Activity } from '../services/trip.service';
 import type { User } from '../services/user.service';
+import type { Reservation } from '../services/booking.service';
 
 // The Go services speak snake_case and wrap results in envelopes ({ trip }, { trips },
 // { destinations }); the UI models are camelCase. These functions are the one place
@@ -7,9 +8,16 @@ import type { User } from '../services/user.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** "2026-06-01T00:00:00Z" -> "2026-06-01" */
+/** Adds whole days to an ISO date: addDays("2026-06-30", 1) -> "2026-07-01". */
+export function addDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** "2026-06-01T00:00:00Z" -> "2026-06-01". Go's zero time ("0001-01-01...") counts as empty. */
 function toDateOnly(value?: string): string {
-  return value ? value.slice(0, 10) : '';
+  return value && !value.startsWith('0001-') ? value.slice(0, 10) : '';
 }
 
 export function toUser(raw: any): User {
@@ -21,7 +29,7 @@ export function toUser(raw: any): User {
     profilePicture: raw.avatar || raw.profile_picture || '',
     bio: raw.bio ?? '',
     location: raw.location || raw.country || '',
-    joinDate: raw.join_date ?? '',
+    joinDate: toDateOnly(raw.created_at),
     preferences: {
       travelStyle: raw.preferences?.travel_style ?? [],
       budgetRange: raw.preferences?.budget_range ?? '',
@@ -68,7 +76,7 @@ function toTripStatus(raw: any): Trip['status'] {
   return 'upcoming';
 }
 
-function toItinerary(items: any[] | null | undefined): DayItinerary[] {
+function toItinerary(items: any[] | null | undefined, startDate: string): DayItinerary[] {
   const days = new Map<number, Activity[]>();
   for (const item of items ?? []) {
     const activity: Activity = {
@@ -85,23 +93,36 @@ function toItinerary(items: any[] | null | undefined): DayItinerary[] {
   }
   return [...days.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([day, activities]) => ({ day, date: '', activities }));
+    .map(([day, activities]) => ({
+      day,
+      date: startDate ? addDays(startDate, day - 1) : '',
+      // Items without a time keep their insertion order, after the timed ones.
+      activities: [...activities].sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'))
+    }));
 }
 
 export function toTrip(raw: any): Trip {
-  const itinerary = toItinerary(raw.itinerary);
+  const startDate = toDateOnly(raw.start_date);
+  const itinerary = toItinerary(raw.itinerary, startDate);
   return {
     id: raw.id,
     title: raw.title,
     destination: raw.destination,
-    startDate: toDateOnly(raw.start_date),
+    startDate,
     endDate: toDateOnly(raw.end_date),
     status: toTripStatus(raw),
+    storedStatus: raw.status ?? 'planning',
     description: raw.description ?? '',
     budget: raw.budget ?? 0,
+    currency: raw.currency || 'USD',
+    interests: raw.interests ?? [],
+    travelStyle: raw.travel_style ?? '',
+    type: raw.type ?? 'manual',
     imageUrl: '',
     activities: itinerary.flatMap(d => d.activities),
-    itinerary
+    itinerary,
+    metadata: raw.metadata ?? {},
+    createdAt: raw.created_at ?? ''
   };
 }
 
@@ -118,6 +139,35 @@ export function toDestination(raw: any): Destination {
     priceRange: raw.daily_budget ? `From $${Math.round(raw.daily_budget)}/day` : '',
     categories: raw.categories ?? [],
     popular: !!raw.popular,
-    trending: !!raw.trending
+    trending: !!raw.trending,
+    latitude: raw.location?.latitude || undefined,
+    longitude: raw.location?.longitude || undefined
+  };
+}
+
+const ZERO_OBJECT_ID = '000000000000000000000000';
+
+export function toReservation(raw: any): Reservation {
+  const when: string = raw.reservation_time && !raw.reservation_time.startsWith('0001-') ? raw.reservation_time : '';
+  return {
+    id: raw.id,
+    tripId: raw.trip_id && raw.trip_id !== ZERO_OBJECT_ID ? raw.trip_id : '',
+    type: raw.type === 'restaurant' ? 'restaurant' : 'hotel',
+    name: raw.name || (raw.type === 'restaurant' ? 'Restaurant' : 'Hotel'),
+    address: raw.location?.address ?? '',
+    city: raw.location?.city ?? '',
+    checkIn: toDateOnly(raw.check_in),
+    checkOut: toDateOnly(raw.check_out),
+    // Stored as UTC wall-clock time, so read it back without a timezone shift.
+    date: when ? when.slice(0, 10) : '',
+    time: when ? when.slice(11, 16) : '',
+    guests: raw.guests ?? 1,
+    rooms: raw.rooms ?? 0,
+    totalCost: raw.total_cost ?? 0,
+    currency: raw.currency || 'USD',
+    status: raw.status ?? 'pending',
+    confirmationNumber: raw.confirmation_number ?? '',
+    specialRequests: raw.special_requests ?? '',
+    createdAt: raw.created_at ?? ''
   };
 }

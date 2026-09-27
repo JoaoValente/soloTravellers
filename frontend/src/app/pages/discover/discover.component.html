@@ -137,7 +137,8 @@
             <div class="d-flex justify-content-between align-items-center mb-2">
               <div class="d-flex align-items-center">
                 <div class="stars text-warning me-2">
-                  <i class="fas fa-star" *ngFor="let star of [1,2,3,4,5]"></i>
+                  <i class="fa-star" *ngFor="let star of [1,2,3,4,5]"
+                     [class.fas]="star <= Math.round(destination.rating)" [class.far]="star > Math.round(destination.rating)"></i>
                 </div>
                 <small class="text-muted">{{ destination.rating }} ({{ destination.reviewCount }})</small>
               </div>
@@ -150,9 +151,10 @@
                   {{ category }}
                 </span>
               </div>
-              <button class="btn btn-outline-primary btn-sm">
-                <i class="fas fa-heart me-1"></i>Save
-              </button>
+              <a class="btn btn-primary-custom btn-sm" routerLink="/trips/new"
+                 [queryParams]="{ destination: destination.name + ', ' + destination.country }">
+                <i class="fas fa-magic me-1"></i>Plan a trip
+              </a>
             </div>
           </div>
         </div>

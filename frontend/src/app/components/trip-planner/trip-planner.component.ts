@@ -1,11 +1,17 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AiService, TripPlanRequest, TripPlanResponse, DayPlan, Route, Accommodation, Restaurant, Activity } from '../../services/ai.service';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription, concat, from } from 'rxjs';
+import { concatMap, map } from 'rxjs/operators';
+import { AiService, TripPlanRequest, TripPlanResponse, Route, Accommodation, Restaurant, Activity } from '../../services/ai.service';
 import { TripService } from '../../services/trip.service';
-import { ImageService } from '../../services/image.service';
+import { MapPoint, MapService } from '../../services/map.service';
 import { MapComponent } from '../map/map.component';
-import { environment } from '../../../environments/environment';
+import { tripDays } from '../../core/trip-display';
+
+// Activity locations are geocoded one per second; cap how many are pinned.
+const MAX_MAPPED_ACTIVITIES = 15;
 
 @Component({
   selector: 'app-trip-planner',
@@ -13,12 +19,19 @@ import { environment } from '../../../environments/environment';
   templateUrl: './trip-planner.component.html',
   styleUrl: './trip-planner.component.css'
 })
-export class TripPlannerComponent implements OnInit {
+export class TripPlannerComponent implements OnInit, OnDestroy {
+  private aiService = inject(AiService);
+  private tripService = inject(TripService);
+  private mapService = inject(MapService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+
+  tripTitle = '';
   tripRequest: TripPlanRequest = {
     destination: '',
     duration: 3,
     budget: 'mid-range',
-    budgetAmount: 1000,
+    budgetAmount: 1500,
     budgetCurrency: 'USD',
     interests: [],
     travelStyle: 'cultural',
@@ -29,23 +42,38 @@ export class TripPlannerComponent implements OnInit {
     restaurants: [],
     activities: []
   };
-  
+
   isGenerating = false;
+  isSaving = false;
+  error = '';
   tripPlan: TripPlanResponse | null = null;
+  /** The request that produced tripPlan, so a later form edit doesn't change what gets saved. */
+  private planRequest: TripPlanRequest | null = null;
   planningMode: 'automatic' | 'manual' = 'automatic';
-  
-  // Budget options
+  points: MapPoint[] = [];
+  showRouteInfo = true;
+  private mapSub?: Subscription;
+
   budgetPresets = [
     { value: 'budget', label: 'Budget ($0 - $500)', min: 0, max: 500 },
     { value: 'mid-range', label: 'Mid-range ($500 - $1500)', min: 500, max: 1500 },
     { value: 'luxury', label: 'Luxury ($1500+)', min: 1500, max: 5000 },
     { value: 'custom', label: 'Custom Amount', min: 0, max: 10000 }
   ];
-  
+
   availableInterests = [
-    'Museums', 'Food', 'Nightlife', 'Nature', 'Shopping', 
+    'Museums', 'Food', 'Nightlife', 'Nature', 'Shopping',
     'Adventure', 'Architecture', 'History', 'Art', 'Photography',
     'Culture', 'Sports', 'Music', 'Beach', 'Mountains'
+  ];
+
+  travelStyles = [
+    { value: 'cultural', label: 'Cultural' },
+    { value: 'backpacker', label: 'Backpacker' },
+    { value: 'adventure', label: 'Adventure' },
+    { value: 'relaxed', label: 'Relaxed' },
+    { value: 'foodie', label: 'Foodie' },
+    { value: 'luxury', label: 'Luxury' }
   ];
 
   transportModes = ['flight', 'train', 'bus', 'car', 'walk'];
@@ -53,23 +81,26 @@ export class TripPlannerComponent implements OnInit {
   cuisineTypes = ['Italian', 'French', 'Asian', 'Mexican', 'Mediterranean', 'American', 'Local'];
   activityCategories = ['Sightseeing', 'Adventure', 'Cultural', 'Entertainment', 'Relaxation', 'Shopping'];
 
-  // Map-related properties
-  currentTripId?: string;
-  mapCenter: { lat: number; lng: number } = { lat: 48.8566, lng: 2.3522 }; // Default to Paris
-  showRouteInfo = false;
-  
-  constructor(
-    private aiService: AiService,
-    private tripService: TripService,
-    private imageService: ImageService
-  ) {}
+  readonly today = new Date().toISOString().slice(0, 10);
 
   ngOnInit(): void {
-    this.initializeMap();
+    const destination = this.route.snapshot.queryParamMap.get('destination');
+    if (destination) {
+      this.tripRequest.destination = destination.slice(0, 100);
+      this.showDestination();
+    }
+    if (this.route.snapshot.queryParamMap.get('mode') === 'manual') {
+      this.planningMode = 'manual';
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.mapSub?.unsubscribe();
   }
 
   setPlanningMode(mode: 'automatic' | 'manual'): void {
     this.planningMode = mode;
+    this.error = '';
   }
 
   onBudgetChange(): void {
@@ -82,6 +113,7 @@ export class TripPlannerComponent implements OnInit {
   }
 
   toggleInterest(interest: string): void {
+    if (!interest) return;
     const index = this.tripRequest.interests.indexOf(interest);
     if (index > -1) {
       this.tripRequest.interests.splice(index, 1);
@@ -94,71 +126,140 @@ export class TripPlannerComponent implements OnInit {
     return this.tripRequest.interests.includes(interest);
   }
 
-  generateTrip(): void {
+  /** Days covered by the chosen dates, or null when the dates aren't both set. */
+  get datesDuration(): number | null {
+    const { startDate, endDate } = this.tripRequest;
+    return startDate && endDate && endDate >= startDate ? tripDays({ startDate, endDate }) : null;
+  }
+
+  private validate(): boolean {
+    this.error = '';
     if (!this.tripRequest.destination.trim()) {
-      alert('Please enter a destination');
+      this.error = 'Please enter a destination.';
+      return false;
+    }
+    const { startDate, endDate } = this.tripRequest;
+    if (startDate && endDate && endDate < startDate) {
+      this.error = 'The end date must be on or after the start date.';
+      return false;
+    }
+    if (!startDate && endDate) {
+      this.error = 'Please pick a start date too.';
+      return false;
+    }
+    return true;
+  }
+
+  generateTrip(): void {
+    if (!this.validate()) return;
+
+    // The AI service prefers an explicit duration over the dates, so derive it from them.
+    const duration = this.datesDuration ?? Math.min(Math.max(Number(this.tripRequest.duration) || 3, 1), 14);
+    if (duration > 14) {
+      this.error = 'The AI planner handles trips of up to 14 days. Pick shorter dates, or plan manually.';
       return;
     }
+    const request: TripPlanRequest = { ...this.tripRequest, destination: this.tripRequest.destination.trim(), duration };
 
     this.isGenerating = true;
-
-    // Use real backend service
-    this.aiService.generateTripPlan(this.tripRequest).subscribe({
-      next: (response) => {
-        this.tripPlan = response;
+    this.tripPlan = null;
+    this.aiService.generateTripPlan(request).subscribe({
+      next: plan => {
+        this.tripPlan = plan;
+        this.planRequest = request;
         this.isGenerating = false;
-        this.currentTripId = 'generated_trip_' + Date.now();
-        this.showRouteInfo = true; // Show route info when trip is generated
-        this.loadTripRoutes(); // Load routes when trip is generated
+        this.showRouteInfo = true;
+        this.showPlanOnMap(plan);
       },
-      error: (error) => {
-        console.error('Error generating trip plan:', error);
+      error: error => {
         this.isGenerating = false;
-
-        if (environment.useMockData) {
-          this.tripPlan = this.aiService.getMockTripPlan(this.tripRequest.destination, this.tripRequest.duration);
-          this.currentTripId = 'mock_trip_' + Date.now();
-          this.showRouteInfo = true;
-          this.loadTripRoutes();
-          alert('Failed to connect to AI service. Showing sample data.');
-        } else {
-          alert(error?.error?.error ?? 'Could not generate a trip plan. Please try again.');
-        }
+        this.error = error?.error?.error ?? 'Could not generate a trip plan. Please try again.';
       }
     });
   }
 
-  initializeMap(): void {
-    // This would initialize Google Maps
-    console.log('Initializing Google Maps...');
-    // Simulate map initialization - routes are now shown via CSS animations
-    this.loadTripRoutes();
-  }
-
-  loadTripRoutes(): void {
-    // This would load the trip routes on the map
-    console.log('Loading trip routes on map...');
-    if (this.tripPlan) {
-      console.log('Trip plan routes:', this.tripPlan);
-      // Here you would integrate with Google Maps API to show routes
-      // For now, the routes are shown via CSS animations in the template
-    }
+  saveGeneratedTrip(): void {
+    if (!this.tripPlan || !this.planRequest || this.isSaving) return;
+    this.isSaving = true;
+    this.error = '';
+    this.tripService.saveGeneratedPlan(this.tripPlan, this.planRequest).subscribe({
+      next: trip => this.router.navigate(['/trips', trip.id]),
+      error: error => {
+        this.isSaving = false;
+        this.error = error?.error?.error ?? 'Could not save the trip. Please try again.';
+      }
+    });
   }
 
   getActivityIcon(category: string): string {
-    const icons: { [key: string]: string } = {
-      'Sightseeing': 'fas fa-eye',
-      'Food': 'fas fa-utensils',
-      'Culture': 'fas fa-university',
-      'Shopping': 'fas fa-shopping-bag',
-      'Adventure': 'fas fa-mountain',
-      'default': 'fas fa-map-pin'
+    const icons: Record<string, string> = {
+      sightseeing: 'fas fa-binoculars',
+      dining: 'fas fa-utensils',
+      food: 'fas fa-utensils',
+      culture: 'fas fa-landmark',
+      shopping: 'fas fa-shopping-bag',
+      adventure: 'fas fa-mountain',
+      relaxation: 'fas fa-spa',
+      transport: 'fas fa-bus'
     };
-    return icons[category] || icons['default'];
+    return icons[(category || '').toLowerCase()] || 'fas fa-map-pin';
+  }
+
+  get planRequestCurrency(): string {
+    return this.planRequest?.budgetCurrency || 'USD';
+  }
+
+  toggleRouteInfo(): void {
+    this.showRouteInfo = !this.showRouteInfo;
   }
 
   getTotalCost(): number {
     return this.tripPlan?.itinerary.reduce((total, day) => total + day.estimatedCost, 0) || 0;
+  }
+
+  /** Pins the destination on the map once the user has typed it. */
+  showDestination(): void {
+    const destination = this.tripRequest.destination.trim();
+    if (!destination || this.tripPlan) return;
+    this.mapSub?.unsubscribe();
+    this.mapSub = this.mapService.geocode(destination).subscribe(geo => {
+      this.points = geo ? [{ lat: geo.latitude, lng: geo.longitude, title: destination, kind: 'upcoming' }] : [];
+    });
+  }
+
+  /** Pins the destination, then each planned activity as it is geocoded. */
+  private showPlanOnMap(plan: TripPlanResponse): void {
+    this.mapSub?.unsubscribe();
+    this.points = [];
+    const activities = plan.itinerary
+      .flatMap(day => day.activities.map(activity => ({ day: day.day, activity })))
+      .filter(({ activity }) => activity.location && activity.location !== plan.destination)
+      .slice(0, MAX_MAPPED_ACTIVITIES);
+
+    const destination$ = this.mapService.geocode(plan.destination).pipe(
+      map(geo => geo ? [{ lat: geo.latitude, lng: geo.longitude, title: plan.destination, kind: 'upcoming' as const }] : [])
+    );
+    const activities$ = from(activities).pipe(
+      concatMap(({ day, activity }) => this.mapService.geocode(`${activity.location}, ${plan.destination}`).pipe(
+        map(geo => geo ? [{
+          lat: geo.latitude, lng: geo.longitude, title: activity.name,
+          subtitle: `Day ${day} · ${activity.startTime} · ${activity.location}`, kind: 'place' as const
+        }] : [])
+      ))
+    );
+
+    let destinationPoint: MapPoint[] = [];
+    const activityPoints: MapPoint[] = [];
+    let first = true;
+    this.mapSub = concat(destination$, activities$).subscribe(found => {
+      if (first) {
+        destinationPoint = found;
+        first = false;
+      } else {
+        activityPoints.push(...found);
+      }
+      this.points = activityPoints.length > 0 ? [...activityPoints] : destinationPoint;
+    });
   }
 
   // Route management methods
@@ -242,38 +343,23 @@ export class TripPlannerComponent implements OnInit {
   }
 
   saveManualTrip(): void {
-    if (!this.tripRequest.destination.trim()) {
-      alert('Please enter a destination');
+    if (!this.validate() || this.isSaving) return;
+    if (!this.tripRequest.startDate) {
+      this.error = 'Please pick the trip dates.';
       return;
     }
 
-    // Save manual trip using trip service
-    this.tripService.createTripFromPlan(this.tripRequest).subscribe({
-      next: (response) => {
-        console.log('Manual trip saved:', response);
-        alert(`Trip "${response.title || response.destination}" saved successfully!`);
-        this.loadTripRoutes(); // Load routes when manual trip is saved
-        
-        // Reset form or navigate to trip view
-        // this.router.navigate(['/trips', response.id]);
-      },
-      error: (error) => {
-        console.error('Error saving trip:', error);
-        alert(error?.error?.error ?? 'Error saving trip. Please try again.');
+    this.isSaving = true;
+    this.tripService.createTripFromPlan({
+      ...this.tripRequest,
+      destination: this.tripRequest.destination.trim(),
+      title: this.tripTitle
+    }).subscribe({
+      next: trip => this.router.navigate(['/trips', trip.id]),
+      error: error => {
+        this.isSaving = false;
+        this.error = error?.error?.error ?? 'Could not save the trip. Please try again.';
       }
     });
-  }
-
-  toggleRouteInfo(): void {
-    this.showRouteInfo = !this.showRouteInfo;
-  }
-
-  updateMapCenter(): void {
-    // Update map center based on destination
-    if (this.tripRequest.destination) {
-      // This would geocode the destination and update mapCenter
-      // For now, using default coordinates
-      console.log('Updating map center for:', this.tripRequest.destination);
-    }
   }
 }

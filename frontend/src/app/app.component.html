@@ -1,7 +1,7 @@
 <!-- Enhanced Navigation -->
 <nav class="navbar navbar-expand-lg fixed-top">
   <div class="container">
-    <a class="navbar-brand d-flex align-items-center" href="#" style="text-decoration: none;">
+    <a class="navbar-brand d-flex align-items-center" routerLink="/" style="text-decoration: none;">
       <div class="me-2 p-2 rounded-circle bg-gradient-primary d-flex align-items-center justify-content-center" 
            style="width: 40px; height: 40px;">
         <i class="fas fa-globe-americas text-white"></i>
@@ -36,14 +36,6 @@
             <span>Discover</span>
           </a>
         </li>
-        @if (isAuthenticated$ | async) {
-          <li class="nav-item mx-1">
-            <a class="nav-link d-flex align-items-center" routerLink="/profile" routerLinkActive="active">
-              <i class="fas fa-user me-2"></i>
-              <span>Profile</span>
-            </a>
-          </li>
-        }
         <li class="nav-item ms-3">
           @if (isAuthenticated$ | async) {
             <div class="dropdown">
@@ -80,6 +72,10 @@
   </div>
 </main>
 
+@if (isAuthenticated$ | async) {
+  <app-ai-chat />
+}
+
 <!-- Enhanced Footer -->
 <footer class="glass-effect-strong mt-5 py-5">
   <div class="container">
@@ -92,42 +88,18 @@
           </div>
           <span class="fw-bold gradient-text fs-5">SoloTravellers</span>
         </div>
-        <p class="text-white-50 mb-3">Connecting adventurous souls worldwide. Discover amazing places, plan incredible trips, and meet fellow travelers.</p>
-        <div class="d-flex gap-3">
-          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-facebook-f"></i></a>
-          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-twitter"></i></a>
-          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-instagram"></i></a>
-          <a href="#" class="text-white-50 hover-lift"><i class="fab fa-youtube"></i></a>
-        </div>
+        <p class="text-white-50 mb-3">Discover amazing places and plan incredible solo trips with a private, locally-run AI assistant.</p>
       </div>
       <div class="col-lg-2 col-md-3 mb-4">
         <h6 class="text-white fw-bold mb-3">Platform</h6>
         <ul class="list-unstyled">
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Dashboard</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Trip Planner</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Discover</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Community</a></li>
+          <li class="mb-2"><a routerLink="/dashboard" class="text-white-50 text-decoration-none hover-lift">Dashboard</a></li>
+          <li class="mb-2"><a routerLink="/trips/new" class="text-white-50 text-decoration-none hover-lift">Trip Planner</a></li>
+          <li class="mb-2"><a routerLink="/trips" class="text-white-50 text-decoration-none hover-lift">My Trips</a></li>
+          <li class="mb-2"><a routerLink="/discover" class="text-white-50 text-decoration-none hover-lift">Discover</a></li>
         </ul>
       </div>
-      <div class="col-lg-2 col-md-3 mb-4">
-        <h6 class="text-white fw-bold mb-3">Support</h6>
-        <ul class="list-unstyled">
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Help Center</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Safety</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Contact</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">FAQ</a></li>
-        </ul>
-      </div>
-      <div class="col-lg-2 col-md-3 mb-4">
-        <h6 class="text-white fw-bold mb-3">Company</h6>
-        <ul class="list-unstyled">
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">About</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Careers</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Press</a></li>
-          <li class="mb-2"><a href="#" class="text-white-50 text-decoration-none hover-lift">Blog</a></li>
-        </ul>
-      </div>
-      <div class="col-lg-2 col-md-3 mb-4">
+      <div class="col-lg-3 col-md-4 mb-4 ms-lg-auto">
         <h6 class="text-white fw-bold mb-3">Privacy First</h6>
         <div class="d-flex align-items-center mb-2">
           <i class="fas fa-shield-alt text-success me-2"></i>
@@ -144,16 +116,7 @@
       </div>
     </div>
     <hr class="my-4 opacity-25">
-    <div class="row align-items-center">
-      <div class="col-md-6">
-        <p class="mb-0 text-white-50">&copy; 2025 SoloTravellers. All rights reserved.</p>
-      </div>
-      <div class="col-md-6 text-md-end">
-        <a href="#" class="text-white-50 text-decoration-none me-3 hover-lift">Privacy Policy</a>
-        <a href="#" class="text-white-50 text-decoration-none me-3 hover-lift">Terms of Service</a>
-        <a href="#" class="text-white-50 text-decoration-none hover-lift">Cookies</a>
-      </div>
-    </div>
+    <p class="mb-0 text-white-50 small">&copy; {{ year }} SoloTravellers. Maps © OpenStreetMap contributors.</p>
   </div>
 </footer>
 
