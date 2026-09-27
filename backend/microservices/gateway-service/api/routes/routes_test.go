@@ -74,7 +74,7 @@ func TestGatewayRouting(t *testing.T) {
 		{"discover is public", "GET", "/api/v1/discover/destinations", "", "", 200, "GET /api/v1/discover/destinations user="},
 		{"ai needs a token", "POST", "/api/v1/ai/chat", "", "", 401, ""},
 		{"ai path prefix is stripped", "POST", "/api/v1/ai/chat", token, "", 200, "POST /chat user=user-42"},
-		{"map overview needs a token", "GET", "/api/v1/map/overview", "", "", 401, ""},
+		{"geocoding needs a token", "GET", "/api/v1/map/geocode?q=Paris", "", "", 401, ""},
 		{"map config is public", "GET", "/api/v1/map/config", "", "", 200, ""},
 	}
 

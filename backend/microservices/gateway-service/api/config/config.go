@@ -19,6 +19,9 @@ type Config struct {
 	TripServiceURL    string
 	BookingServiceURL string
 	AIServiceURL      string
+
+	// GeocoderURL is a Nominatim server used to turn place names into coordinates.
+	GeocoderURL string
 }
 
 // Load reads the configuration and fails if JWT_SECRET is missing or too short.
@@ -31,6 +34,7 @@ func Load() (Config, error) {
 		TripServiceURL:    getEnv("TRIP_SERVICE_URL", "http://trip-service:8082"),
 		BookingServiceURL: getEnv("BOOKING_SERVICE_URL", "http://booking-service:8083"),
 		AIServiceURL:      getEnv("AI_SERVICE_URL", "http://ai-service:8084"),
+		GeocoderURL:       getEnv("GEOCODER_URL", "https://nominatim.openstreetmap.org"),
 	}
 
 	if cfg.JWTSecret == "" {
