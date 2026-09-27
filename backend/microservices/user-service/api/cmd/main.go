@@ -12,6 +12,7 @@ import (
 
 	"solo-travellers-backend/microservices/user-service/api/controllers"
 	"solo-travellers-backend/microservices/user-service/api/services"
+	"solo-travellers-backend/shared/mail"
 	"solo-travellers-backend/shared/mongodb"
 	"solo-travellers-backend/shared/server"
 )
@@ -32,7 +33,7 @@ func main() {
 	}
 	defer db.Close()
 
-	userService := services.NewUserService(db)
+	userService := services.NewUserService(db, mail.NewMailerFromEnv())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

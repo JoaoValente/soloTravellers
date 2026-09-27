@@ -53,9 +53,16 @@ services:
       - MONGODB_DATABASE=${MONGODB_DATABASE:-solo_travellers}
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set (run ./scripts/init.sh or copy .env.example to .env)}
       - GIN_MODE=${GIN_MODE:-debug}
+      - SMTP_HOST=${SMTP_HOST:-mailhog}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-no-reply@solotravellers.app}
     depends_on:
       mongodb:
         condition: service_healthy
+      mailhog:
+        condition: service_started
     networks:
       - solo-travellers-network
     restart: on-failure:5
@@ -145,6 +152,15 @@ services:
     networks:
       - solo-travellers-network
     restart: on-failure:5
+
+  # Local SMTP catcher for dev/testing; view sent mail at http://localhost:8025
+  mailhog:
+    image: mailhog/mailhog:latest
+    ports:
+      - "8025:8025"
+    networks:
+      - solo-travellers-network
+    restart: unless-stopped
 
   # Self-hosted API Alternatives
   opentripmap:

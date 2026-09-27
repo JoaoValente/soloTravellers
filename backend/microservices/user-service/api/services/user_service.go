@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log"
 	"regexp"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"solo-travellers-backend/microservices/user-service/api/models"
+	"solo-travellers-backend/shared/mail"
 	"solo-travellers-backend/shared/mongodb"
 )
 
@@ -29,12 +31,14 @@ var (
 type UserService struct {
 	db         *mongodb.MongoDBClient
 	collection *mongo.Collection
+	mailer     *mail.Mailer
 }
 
-func NewUserService(db *mongodb.MongoDBClient) *UserService {
+func NewUserService(db *mongodb.MongoDBClient, mailer *mail.Mailer) *UserService {
 	return &UserService{
 		db:         db,
 		collection: db.GetCollection("users"),
+		mailer:     mailer,
 	}
 }
 
@@ -108,6 +112,13 @@ func (s *UserService) RegisterUser(req models.RegisterRequest) (*models.User, er
 		}
 		return nil, errors.New("failed to create user")
 	}
+
+	// Don't let a slow/failing mail relay delay or fail registration.
+	go func() {
+		if err := s.mailer.SendWelcomeEmail(user.Email, user.FirstName); err != nil {
+			log.Printf("mail: failed to send welcome email to %s: %v", user.Email, err)
+		}
+	}()
 
 	return user, nil
 }
