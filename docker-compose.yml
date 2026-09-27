@@ -28,6 +28,7 @@ services:
       - TRIP_SERVICE_URL=http://trip-service:8082
       - BOOKING_SERVICE_URL=http://booking-service:8083
       - AI_SERVICE_URL=http://ai-service:8084
+      - GEOCODER_URL=${GEOCODER_URL:-https://nominatim.openstreetmap.org}
       - GIN_MODE=${GIN_MODE:-debug}
     depends_on:
       - user-service
@@ -101,10 +102,6 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
-      opentripmap:
-        condition: service_started
-      overpass:
-        condition: service_started
     networks:
       - solo-travellers-network
     restart: on-failure:5
@@ -120,6 +117,7 @@ services:
       - RABBITMQ_URI=${RABBITMQ_URI:-amqp://guest:guest@rabbitmq:5672/}
       - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017}
       - OLLAMA_URL=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2:3b}
       - OPENROUTESERVICE_URL=http://openrouteservice:8080
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - GIN_MODE=${GIN_MODE:-debug}
@@ -129,8 +127,6 @@ services:
       mongodb:
         condition: service_healthy
       ollama:
-        condition: service_started
-      openrouteservice:
         condition: service_started
     networks:
       - solo-travellers-network
@@ -162,8 +158,10 @@ services:
       - solo-travellers-network
     restart: unless-stopped
 
-  # Self-hosted API Alternatives
+  # Optional extras: nothing on the request path calls these yet, and they are
+  # large. Start them with: docker compose --profile extras up -d
   opentripmap:
+    profiles: ["extras"]
     image: nginx:alpine
     ports:
       - "5001:80"
@@ -174,6 +172,7 @@ services:
     restart: unless-stopped
 
   overpass:
+    profiles: ["extras"]
     image: wiktorn/overpass-api:latest
     platform: linux/amd64
     ports:
@@ -189,6 +188,7 @@ services:
     restart: unless-stopped
 
   openrouteservice:
+    profiles: ["extras"]
     image: openrouteservice/openrouteservice:latest
     ports:
       - "8090:8080"
@@ -200,7 +200,6 @@ services:
       - ors_elevation_cache:/home/ors/ors-core/data/elevation_cache
       - ors_logs:/var/log/ors
       - ors_conf:/home/ors/ors-conf
-      - ./config/ors:/home/ors/ors-conf:ro
     networks:
       - solo-travellers-network
     restart: unless-stopped
@@ -218,6 +217,7 @@ services:
     restart: unless-stopped
 
   ollama-webui:
+    profiles: ["extras"]
     image: ghcr.io/open-webui/open-webui:main
     ports:
       - "3000:8080"

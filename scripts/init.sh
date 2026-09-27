@@ -10,15 +10,17 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-# Models pulled into Ollama; override with OLLAMA_MODELS="llama3.1:8b mistral:7b"
-OLLAMA_MODELS="${OLLAMA_MODELS:-llama3.1:8b}"
+# Models pulled into Ollama: the one the AI service uses (OLLAMA_MODEL in .env).
+# Override with OLLAMA_MODELS="llama3.2:3b llama3.1:8b"
+env_model="$(grep -E '^OLLAMA_MODEL=' "$ROOT_DIR/.env" 2>/dev/null | cut -d= -f2 || true)"
+OLLAMA_MODELS="${OLLAMA_MODELS:-${env_model:-llama3.2:3b}}"
 
 # By default only what the app needs is started. Overpass, OpenRouteService and Open WebUI
 # are large, no service calls them yet, and OpenRouteService has no map data configured,
 # so they are opt-in with --full.
 INFRA_SERVICES=(mongodb rabbitmq)
 BUILD_SERVICES=(gateway-service user-service trip-service booking-service ai-service rabbitmq-service frontend)
-APP_SERVICES=("${BUILD_SERVICES[@]}" ollama mongo-express)
+APP_SERVICES=("${BUILD_SERVICES[@]}" ollama mongo-express mailhog)
 
 # Docker Desktop's VM is often only a few GB, and building every image at once (five Go
 # compiles, npm and pip) can exhaust it: builds get OOM-killed, or worse, take running
@@ -47,7 +49,7 @@ Options:
   -h, --help      Show this help
 
 Environment:
-  OLLAMA_MODELS   Space-separated models to pull (default: "llama3.1:8b")
+  OLLAMA_MODELS   Space-separated models to pull (default: OLLAMA_MODEL from .env, else "llama3.2:3b")
 EOF
 }
 
@@ -110,7 +112,7 @@ check_prerequisites() {
 build_images() {
     log "Building images"
     if $FULL; then
-        docker compose build
+        docker compose --profile extras build
     else
         docker compose build "${BUILD_SERVICES[@]}"
     fi
@@ -119,13 +121,12 @@ build_images() {
 start_stack() {
     if $FULL; then
         log "Starting full stack (first run downloads several GB of images and map data)"
-        docker compose up -d
+        docker compose --profile extras up -d
     else
         log "Starting core stack"
-        # Wait for the healthchecked infra first, then start the apps without re-resolving
-        # depends_on (which would pull in Overpass and OpenRouteService).
+        # The extras are behind a compose profile, so a plain `up` starts only the core.
         docker compose up -d --wait "${INFRA_SERVICES[@]}"
-        docker compose up -d --no-deps "${APP_SERVICES[@]}"
+        docker compose up -d
     fi
 }
 

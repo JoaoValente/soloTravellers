@@ -78,3 +78,7 @@ docker-volumes/
 # Backup files
 *.backup
 *.bak
+
+# Compiled Go service binaries
+backend/microservices/gateway-service/gateway
+backend/microservices/rabbitmq-service/rabbitmq-service
