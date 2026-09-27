@@ -41,8 +41,8 @@ export class AuthService {
       .pipe(map(response => this.storeAuthData(response)));
   }
 
-  /** Creates the account and signs the new user in. */
-  register(userData: RegisterData): Observable<User> {
+  /** Creates the account. The user still has to sign in afterwards. */
+  register(userData: RegisterData): Observable<void> {
     const body = {
       email: userData.email,
       password: userData.password,
@@ -50,7 +50,7 @@ export class AuthService {
       last_name: userData.lastName
     };
     return this.http.post<AuthResponse>(`${this.apiUrl}/register`, body)
-      .pipe(map(response => this.storeAuthData(response)));
+      .pipe(map(() => undefined));
   }
 
   logout(): void {

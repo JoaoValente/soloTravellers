@@ -18,6 +18,7 @@ export class LoginComponent {
   lastName = '';
   submitting = false;
   error = '';
+  successMessage = '';
 
   constructor(
     private authService: AuthService,
@@ -38,6 +39,7 @@ export class LoginComponent {
   setMode(mode: 'login' | 'register'): void {
     this.mode = mode;
     this.error = '';
+    this.successMessage = '';
   }
 
   submit(): void {
@@ -46,18 +48,31 @@ export class LoginComponent {
     }
     this.submitting = true;
     this.error = '';
+    this.successMessage = '';
 
-    const request$ = this.mode === 'login'
-      ? this.authService.login(this.email, this.password)
-      : this.authService.register({
-          email: this.email,
-          password: this.password,
-          firstName: this.firstName,
-          lastName: this.lastName
-        });
+    if (this.mode === 'login') {
+      this.authService.login(this.email, this.password).subscribe({
+        next: () => this.router.navigateByUrl(this.returnUrl),
+        error: (err) => {
+          this.submitting = false;
+          this.error = this.messageFor(err);
+        }
+      });
+      return;
+    }
 
-    request$.subscribe({
-      next: () => this.router.navigateByUrl(this.returnUrl),
+    this.authService.register({
+      email: this.email,
+      password: this.password,
+      firstName: this.firstName,
+      lastName: this.lastName
+    }).subscribe({
+      next: () => {
+        this.submitting = false;
+        this.password = '';
+        this.mode = 'login';
+        this.successMessage = 'Registration successful! A welcome email is on its way — sign in below.';
+      },
       error: (err) => {
         this.submitting = false;
         this.error = this.messageFor(err);
