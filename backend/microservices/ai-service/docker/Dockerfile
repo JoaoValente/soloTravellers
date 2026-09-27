@@ -37,4 +37,5 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
     CMD python -c "import requests; requests.get('http://localhost:8084/health')" || exit 1
 
 # Command to run the application
-CMD ["gunicorn", "--bind", "0.0.0.0:8084", "--workers", "2", "--timeout", "330", "run:app"]
+# Requests mostly wait on Ollama, so threads let chat answers through while an itinerary is generating.
+CMD ["gunicorn", "--bind", "0.0.0.0:8084", "--workers", "2", "--worker-class", "gthread", "--threads", "4", "--timeout", "600", "run:app"]

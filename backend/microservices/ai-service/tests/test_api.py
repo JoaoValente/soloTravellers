@@ -14,8 +14,9 @@ except ImportError:  # dependencies are only guaranteed inside the service image
 class FakeOllama:
     """Stands in for OllamaClient so no model is needed."""
 
-    def __init__(self, enabled=True, plan=None, recommendations=None):
+    def __init__(self, enabled=True, plan=None, recommendations=None, last_call_failed=False):
         self.enabled = enabled
+        self.last_call_failed = last_call_failed
         self.plan = plan
         self.recommendations = recommendations
         self.plan_args = None
@@ -106,6 +107,15 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.post('/generate-itinerary', json={'destination': 'Paris'}).status_code, 503)
         self.use(FakeOllama(plan=None))
         self.assertEqual(self.client.post('/generate-itinerary', json={'destination': 'Paris'}).status_code, 502)
+        # Reachable Ollama that can't run the model (not pulled, out of memory) is "unavailable", not "bad plan".
+        self.use(FakeOllama(plan=None, last_call_failed=True))
+        self.assertEqual(self.client.post('/generate-itinerary', json={'destination': 'Paris'}).status_code, 503)
+
+    def test_chat_flags_fallback_when_model_call_fails(self):
+        self.use(FakeOllama(last_call_failed=True))
+        resp = self.client.post('/chat', json={'message': 'hello'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()['source'], 'fallback')
 
     def test_recommendations(self):
         self.use(FakeOllama(recommendations=[{'name': 'X'}]))

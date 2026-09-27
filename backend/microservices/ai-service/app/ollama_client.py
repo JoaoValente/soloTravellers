@@ -1,6 +1,8 @@
 import requests
 import json
 import logging
+import os
+import threading
 import time
 from datetime import datetime
 
@@ -12,7 +14,12 @@ class OllamaClient:
     def __init__(self, ollama_url=None):
         self.ollama_url = ollama_url or "http://localhost:11434"
         self.api_url = f"{self.ollama_url}/api"
-        self.default_model = "llama3.1:8b"
+        # llama3.2:3b fits in a default Docker Desktop VM; llama3.1:8b plans better but
+        # needs ~6 GB free for the model alone.
+        self.default_model = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
+        # Per request thread: did the last completion fail at the Ollama level
+        # (model missing, out of memory, timeout) rather than return text?
+        self._call_state = threading.local()
         self._available = False
         self._last_check = None  # monotonic time of the last check
 
@@ -39,9 +46,15 @@ class OllamaClient:
             logger.warning(f"Ollama connection failed: {e}")
             return False
     
+    @property
+    def last_call_failed(self):
+        """True when this thread's last completion got no answer from the model."""
+        return getattr(self._call_state, 'failed', False)
+
     def _generate_completion(self, prompt, model=None, max_tokens=400, temperature=0.7,
                              json_mode=False, timeout=60):
         """Generate completion using Ollama"""
+        self._call_state.failed = True
         if not self.enabled:
             return None
             
@@ -68,6 +81,7 @@ class OllamaClient:
             
             if response.status_code == 200:
                 result = response.json()
+                self._call_state.failed = False
                 return result.get('response', '').strip()
             else:
                 logger.error(f"Ollama API error: {response.status_code} - {response.text}")

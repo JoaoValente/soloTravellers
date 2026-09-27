@@ -232,6 +232,8 @@ def chat():
     message = str(data['message']).strip()[:2000]
     model_available = ai_service.ollama_client.enabled
     response = ai_service.ollama_client.generate_travel_response(message, data.get('context'))
+    # A reachable Ollama can still fail to answer (model not pulled, not enough memory).
+    model_available = model_available and not getattr(ai_service.ollama_client, 'last_call_failed', False)
 
     user_id = current_user_id()
     if user_id and model_available:
@@ -270,6 +272,8 @@ def generate_itinerary():
     plan = ai_service.ollama_client.plan_itinerary(destination, days, budget, currency, interests,
                                                    travel_style, data.get('startDate'))
     if plan is None:
+        if getattr(ai_service.ollama_client, 'last_call_failed', False):
+            return model_unavailable()
         return jsonify({'error': 'The AI model returned an unusable plan, please try again'}), 502
 
     user_id = current_user_id()
@@ -297,6 +301,8 @@ def get_recommendations():
 
     recommendations = ai_service.ollama_client.recommend(location, category, preferences)
     if recommendations is None:
+        if getattr(ai_service.ollama_client, 'last_call_failed', False):
+            return model_unavailable()
         return jsonify({'error': 'The AI model returned no usable recommendations, please try again'}), 502
 
     user_id = current_user_id()
