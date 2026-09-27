@@ -1,403 +1,150 @@
 # Solo Travellers Platform 🌍
 
-A comprehensive platform for solo travelers to plan trips, connect with others, and discover amazing destinations. Built with modern technologies, microservices architecture, and **100% self-hosted APIs** for complete privacy and control.
+A trip-planning platform for solo travellers: generate day-by-day itineraries with a **locally run AI model**, refine them by hand, keep hotel and restaurant reservations alongside the plan, see everything on a map, and browse destinations for inspiration. Everything runs on your own machine with Docker; no paid APIs are needed.
 
-## 🚀 Features
+For what is done, what is partial and what is still open, see **[FEATURES.md](FEATURES.md)**.
 
-### Frontend (Angular)
-- **Modern UI**: Sleek, responsive design with Bootstrap CSS
-- **Trip Planning**: Interactive trip planner with integrated maps
-- **AI Chat**: Self-hosted LLM-powered travel assistant (Llama 3.1, Mistral)
-- **Discovery**: Explore destinations and connect with other travelers
-- **Booking Integration**: Hotels, restaurants, and activities via self-hosted APIs
-- **Profile Management**: User profiles with interests and travel history
-- **Privacy-First**: All data processing happens locally
+## What you can do
 
-### Backend (Go Microservices + Python AI Service)
-- **Gateway Service**: API gateway with routing and authentication (Go)
-- **User Service**: User management and profiles (Go)
-- **Trip Service**: Trip planning and management (Go)
-- **Booking Service**: Integration with self-hosted travel APIs (Go)
-- **AI Service**: Local LLM integration for travel assistance (Python + Ollama)
-- **RabbitMQ Service**: Message queue management and monitoring (Go)
+- **Sign up and sign in** (JWT sessions; a welcome email is sent over SMTP)
+- **Plan a trip with AI**: pick a destination, dates, budget, style and interests; Ollama drafts a day-by-day itinerary with times, costs and tips, which you can regenerate or save
+- **Plan a trip by hand**: title, dates, budget, plus routes, stays, restaurants and activities
+- **Manage trips**: list and filter trips, open a trip, edit its details, add or remove itinerary items per day, mark it completed, cancel or reopen it, delete it
+- **Track reservations**: record hotel stays and restaurant tables (with confirmation numbers) against a trip; the budget panel adds them up
+- **Maps**: trip destinations and itinerary stops are geocoded through OpenStreetMap and shown on Leaflet maps (trip page, trips list, profile, planner)
+- **AI travel assistant**: a chat panel on every signed-in page
+- **Discover**: browse and filter destinations, then "Plan a trip" pre-fills the planner
+- **Profile**: bio, home base, photo, travel style, budget and interests; change password
 
-### Infrastructure
-- **MongoDB**: Document database for flexible data storage
-- **RabbitMQ**: Message broker for microservices communication
-- **Docker**: Containerized deployment with full self-hosting
-- **Self-Hosted APIs**: Complete replacement of commercial APIs
-  - **OpenTripMap**: Hotels, POIs, attractions (replaces Booking.com)
-  - **Overpass API**: Restaurant data from OpenStreetMap (replaces TheFork)
-  - **OpenRouteService**: Routing and directions (replaces ViaMichelin)
-  - **Ollama**: Local LLM with GPT-4 class models (replaces OpenAI)
-
-## 🏗️ Architecture
+## Architecture
 
 ```
-┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
-│                 │    │                  │    │                 │
-│    Frontend     │────│  Gateway Service │────│  Microservices  │
-│   (Angular)     │    │    (Port 8080)   │    │                 │
-│                 │    │                  │    │                 │
-└─────────────────┘    └──────────────────┘    └─────────────────┘
-                                │                        │
-                                │                        │
-                       ┌────────▼────────┐      ┌────────▼────────┐
-                       │                 │      │                 │
-                       │    RabbitMQ     │      │    MongoDB      │
-                       │  Message Broker │      │    Database     │
-                       │                 │      │                 │
-                       └─────────────────┘      └─────────────────┘
-
-┌─────────────────────────────────────────────────────────────────────┐
-│                        Self-Hosted APIs                            │
-├─────────────────┬─────────────────┬─────────────────┬─────────────────┤
-│   OpenTripMap   │  Overpass API   │ OpenRouteService│     Ollama      │
-│  Hotels & POIs  │  Restaurants    │ Routing & Maps  │ LLM (AI Chat)   │
-│   (Port 5000)   │  (Port 12345)   │  (Port 8080)    │ (Port 11434)    │
-└─────────────────┴─────────────────┴─────────────────┴─────────────────┘
+Browser ──> frontend (nginx, :4200) ──/api/──> gateway-service (:8080) ── JWT check, sets X-User-ID
+                                                    │
+                 ┌──────────────┬───────────────────┼───────────────────┬──────────────────┐
+                 ▼              ▼                   ▼                   ▼                  ▼
+           user-service   trip-service       booking-service       ai-service      OpenStreetMap
+             (:8081)        (:8082)             (:8083)          (:8084, Flask)    Nominatim (geocoding,
+                 │              │                   │                   │           via the gateway)
+                 └──────────────┴──────── MongoDB ──┴───────────────────┤
+                                                                      Ollama (:11434)
 ```
 
-### Microservices Communication
-- **API Gateway**: Validates the caller's JWT, then reverse-proxies to the user, trip, booking and AI services over HTTP, passing the user's ID in `X-User-ID`
-- **Services**: Each Go service exposes REST endpoints backed by its own service layer; the AI service is Flask
-- **Database**: Shared MongoDB with service-specific collections
-- **RabbitMQ**: Not on the request path; used only by the queue monitor and the AI service's optional `ai_queue` consumer
+- The **gateway** is the only public API. It validates the JWT and reverse-proxies to the services, which trust the `X-User-ID` header it sets (their ports are bound to localhost only).
+- The **frontend** is served by nginx, which also proxies `/api/` to the gateway, so the production build works on any host without CORS. During `ng serve` the app calls the gateway directly on :8080.
+- **RabbitMQ** is not on the request path; only the queue monitor (`rabbitmq-service`) and the AI service's optional `ai_queue` consumer use it.
+- **MailHog** catches outgoing email locally (http://localhost:8025) unless real SMTP settings are configured.
 
-## 🛠️ Technology Stack
+## Quick start
 
-### Frontend
-- **Angular 18**: Modern web framework
-- **Bootstrap 5**: UI components and responsive design
-- **Google Maps API**: Interactive maps and location services
-- **Font Awesome**: Icons and UI elements
-- **Leaflet**: Alternative mapping solution
+Prerequisites: Docker Desktop (or Docker Engine with Compose v2). Give Docker at least 6 GB of memory; see [AI model](#ai-model) for the larger model.
 
-### Backend
-- **Go 1.24**: High-performance backend language for microservices
-- **Gin**: HTTP web framework for Go services
-- **MongoDB Driver**: Database connectivity
-- **RabbitMQ**: Message broker with Go clients
-- **JWT**: Authentication and authorization
-- **Docker**: Full containerization and orchestration
-
-### Self-Hosted APIs (No External Dependencies!)
-- **OpenTripMap**: POI database for hotels, attractions, restaurants
-- **Overpass API**: OpenStreetMap query engine for local business data
-- **OpenRouteService**: Routing engine with driving, walking, cycling directions
-- **Ollama**: Local LLM server running Llama 3.1, Mistral, and CodeLlama models
-- **PostgreSQL**: Database backend for OpenTripMap
-
-### Optional External APIs
-- **Google Maps**: Maps and location services (optional, can use OpenStreetMap)
-- **External map tiles**: Can be replaced with self-hosted tile servers
-
-## ✨ Why Self-Hosted?
-
-This platform is designed with **privacy**, **cost-efficiency**, and **independence** in mind:
-
-- **🔒 Complete Privacy**: All your travel data stays on your infrastructure
-- **💰 Zero API Costs**: No usage fees, rate limits, or subscription costs
-- **🚀 Better Performance**: Local processing eliminates network latency
-- **🎛️ Full Control**: Customize data sources and processing logic
-- **🌐 Offline Capable**: Core functionality works without internet
-- **📈 Scalable**: Scale services based on your needs, not vendor limits
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Docker and Docker Compose
-- Node.js 18+ (for local development)
-- Go 1.24+ (for local development)
-
-### 1. Clone the Repository
 ```bash
-git clone https://github.com/yourusername/solo-travellers.git
-cd solo-travellers
+git clone <repository-url>
+cd soloTravellers
+./scripts/init.sh
 ```
 
-### 2. Setup Environment
+`init.sh` creates `.env` with a random `JWT_SECRET`, builds the images, starts the core stack, pulls the AI model and checks that the gateway, services and MongoDB answer. Then open **http://localhost:4200** and create an account.
+
+| URL | What |
+|-----|------|
+| http://localhost:4200 | The app |
+| http://localhost:8080/health | API gateway |
+| http://localhost:8025 | MailHog (captured emails) |
+| http://localhost:8086 | Mongo Express (admin / pass) |
+| http://localhost:15672 | RabbitMQ management (guest / guest) |
+
 ```bash
-# Create environment file
-cp .env.example .env
-
-# Build and start all services
-docker-compose up --build -d
+./scripts/health-check.sh      # check every service
+./scripts/e2e-test.sh          # end-to-end API test against the running stack
+docker compose logs -f <svc>   # follow a service's logs
+docker compose down            # stop (add -v to also delete data)
 ```
 
-### 3. Initialize Self-Hosted Services
+### AI model
+
+The AI service uses the Ollama model named by `OLLAMA_MODEL` in `.env`:
+
+- `llama3.2:3b` (default, ~2 GB) runs inside Docker Desktop's default memory.
+- `llama3.1:8b` writes better itineraries but needs about 6 GB free inside Docker. Raise Docker Desktop's memory to 10 GB or more (Settings → Resources), set `OLLAMA_MODEL=llama3.1:8b`, then run `./scripts/setup-ollama.sh` and `docker compose up -d ai-service`.
+
+On CPU, an itinerary takes from several seconds to a few minutes depending on the model and trip length. If the model can't run (not pulled, not enough memory), the API answers 503 and the app says so.
+
+### Email
+
+`.env.example` points SMTP at Brevo. Fill in `SMTP_USERNAME`/`SMTP_PASSWORD` to send real email, or set `SMTP_HOST=mailhog` and `SMTP_PORT=1025` to catch mail locally. Leaving `SMTP_HOST` empty only logs emails. A failed email never blocks registration.
+
+### Optional extras
+
+Overpass, OpenRouteService, Open WebUI and an OpenTripMap proxy are defined behind a compose profile. Nothing in the app calls them yet, and they are large:
+
 ```bash
-# Setup LLM models (after Ollama container is running)
-./setup-ollama.sh
-
-# Or manually:
-docker-compose exec ollama ollama pull llama3.1:8b
-docker-compose exec ollama ollama pull mistral:7b
-docker-compose exec ollama ollama pull codellama:7b
-
-# Verify all services are healthy
-docker-compose ps
+docker compose --profile extras up -d     # or: ./scripts/init.sh --full
 ```
 
-### 4. Configure Optional APIs (if needed)
-Edit the `.env` file and add optional API keys:
-```env
-# Optional: Google Maps (can use OpenStreetMap instead)
-GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
-```
+## Development
 
-### 5. Access the Application
-- **Frontend**: http://localhost:4200
-- **API Gateway**: http://localhost:8080
-- **RabbitMQ Management**: http://localhost:15672 (guest/guest)
-- **MongoDB Express**: http://localhost:8086 (admin/pass)
-- **Ollama Web UI**: http://localhost:3000
-- **OpenTripMap**: http://localhost:5000
-- **OpenRouteService**: http://localhost:8090/ors
-
-## 📋 Development Commands
-
-### Start Development Environment
 ```bash
-# Start all services in development mode
-docker-compose up -d
-
-# Follow logs for all services
-docker-compose logs -f
-```
-
-### Setup Self-Hosted Services
-```bash
-# Initialize LLM models (after Ollama is running)
-./setup-ollama.sh
-
-# Or manually:
-docker-compose exec ollama ollama pull llama3.1:8b
-docker-compose exec ollama ollama pull mistral:7b
-docker-compose exec ollama ollama pull codellama:7b
-
-# Check service health
-docker-compose ps
-curl -f http://localhost:8080/health || echo "Gateway not ready"
-curl -f http://localhost:11434/api/tags || echo "Ollama not ready"
-```
-
-### View Logs
-```bash
-# All services
-docker-compose logs -f
-
-# Specific service
-docker-compose logs -f gateway-service
-docker-compose logs -f ollama
-docker-compose logs -f opentripmap
-```
-
-### Stop Services
-```bash
-docker-compose down
-```
-
-### Clean Everything
-```bash
-# Stop and remove containers, networks, volumes
-docker-compose down -v
-docker system prune -f
-```
-
-### Build and Test Individual Services
-```bash
-# Backend services
+# Backend (Go 1.24+)
 cd backend
-go mod tidy
-go build -o bin/gateway ./microservices/gateway-service/api/cmd/main.go
+go build ./...
+go test ./...
 
-# Frontend
+# AI service tests (inside its image; no model needed)
+cd backend/microservices/ai-service
+tar cf - app tests run.py | docker compose -f ../../../docker-compose.yml run --rm -T --no-deps \
+  --entrypoint sh ai-service -c 'mkdir -p /t && cd /t && tar xf - && python -m unittest discover -s tests'
+
+# Frontend (Node 18/20 LTS)
 cd frontend
-npm install --legacy-peer-deps
-npm run build
+npm ci --legacy-peer-deps
+npm start            # http://localhost:4200, talks to the gateway on :8080
+npm run build        # production build (uses same-origin /api)
 ```
 
-## 🗂️ Project Structure
+After changing a service, rebuild and restart it: `docker compose up -d --build <service>`.
 
-```
-solo-travellers/
-├── frontend/                 # Angular frontend application
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── components/   # Reusable components
-│   │   │   ├── pages/        # Page components
-│   │   │   └── services/     # Angular services
-│   │   └── styles.css        # Global styles
-│   ├── Dockerfile           # Frontend container
-│   └── nginx.conf           # Nginx configuration
-├── backend/                 # Go backend services
-│   ├── shared/              # Shared utilities
-│   │   ├── mongodb/         # MongoDB client
-│   │   └── rabbitmq/        # RabbitMQ client
-│   └── microservices/       # Individual services
-│       ├── gateway-service/ # API Gateway
-│       ├── user-service/    # User management
-│       ├── trip-service/    # Trip planning
-│       ├── booking-service/ # Self-hosted booking APIs
-│       ├── ai-service/      # Local LLM integration
-│       └── rabbitmq-service/# Queue management
-├── docker-compose.yml       # Service orchestration
-├── .env.example            # Environment template
-├── SELF_HOSTED_APIS.md     # Self-hosted API documentation
-├── BACKEND_MIGRATION.md    # Code migration guide
-└── README.md               # This file
-```
+## API
 
-## 🔧 API Endpoints
+All routes are under `/api/v1` on the gateway and need `Authorization: Bearer <jwt>` unless marked public. Errors are JSON: `{"error": "..."}`.
 
-### Gateway Service (Port 8080)
-All routes are under `/api/v1` and need `Authorization: Bearer <jwt>` unless marked public.
+| Area | Endpoints |
+|------|-----------|
+| Auth (public) | `POST /users/register`, `POST /users/login` |
+| Profile | `GET/PUT/DELETE /users/profile`, `PUT /users/password`, `GET /users/search` |
+| Trips | `GET/POST /trips`, `GET/PUT/DELETE /trips/:id`, `POST /trips/:id/itinerary`, `DELETE /trips/:id/itinerary/:itemId`, `GET /trips/search?query=`, `GET /trips/stats`. `POST /trips` accepts an `itinerary` array to save a whole plan at once. |
+| Discover (public) | `GET /discover/destinations`, `POST /discover/search`, `GET /discover/places/:city` |
+| Reservations | `POST /bookings/hotels`, `POST /bookings/restaurants`, `GET /bookings`, `GET /bookings/trip/:tripId`, `GET /bookings/:id`, `POST /bookings/:id/confirm`, `DELETE /bookings/:id` (marks cancelled), `GET /bookings/stats` |
+| AI | `POST /ai/chat`, `POST /ai/generate-itinerary`, `POST /ai/get-recommendations` |
+| Map | `GET /map/config` (public), `GET /map/geocode?q=` |
 
-- `GET /health` - Health check (public)
-- `POST /users/register`, `POST /users/login` - Create an account / sign in; both return a JWT (public)
-- `GET|PUT|DELETE /users/profile`, `PUT /users/password`, `GET /users/search`
-- `GET|POST /trips`, `GET|PUT|DELETE /trips/:id`, `POST /trips/:id/itinerary`, `GET /trips/search`, `GET /trips/stats`
-- `GET /discover/destinations`, `POST /discover/search`, `GET /discover/places/:city` (public)
-- `GET|POST /bookings/...` - Hotels, restaurants, search, confirm, cancel, stats
-- `POST /ai/chat`, `POST /ai/generate-itinerary`, `POST /ai/get-recommendations`
-- `GET /map/*` - Still mock data
+## Configuration
 
-### Self-Hosted API Services
-- **OpenTripMap**: Port 5000 - Hotels, POIs, attractions
-- **Overpass API**: Port 12345 - Restaurant and venue data
-- **OpenRouteService**: Port 8090/ors - Routing and directions
-- **Ollama**: Port 11434 - Local LLM API
-- **Ollama Web UI**: Port 3000 - Model management interface
+Everything is in `.env` (see `.env.example`). The ones you are most likely to change:
 
-### Backend Microservices
-- **User Service**: Port 8081
-- **Trip Service**: Port 8082  
-- **Booking Service**: Port 8083
-- **AI Service**: Port 8084
-- **RabbitMQ Service**: Port 8085
+| Variable | Purpose |
+|----------|---------|
+| `JWT_SECRET` | Signs sessions; 16+ characters. Generated by `init.sh`. |
+| `CORS_ALLOWED_ORIGINS` | Origins allowed to call the gateway directly (only needed for `ng serve` or a separately hosted frontend). |
+| `OLLAMA_MODEL` | AI model, see above. |
+| `SMTP_*` | Outgoing email. |
+| `GEOCODER_URL` | Nominatim server for geocoding (default: the public OpenStreetMap one, max 1 request/second, cached). |
+| `GIN_MODE` | Set to `release` in production. |
 
-## 🧪 Testing
+## Security notes
 
-### Frontend Testing
-```bash
-cd frontend
-npm test              # Unit tests
-npm run e2e           # End-to-end tests
-```
+- Passwords are hashed with bcrypt (8 characters minimum); sessions are JWTs valid for 24 hours, stored in `localStorage`.
+- Only the gateway should be reachable from the network; the services trust its `X-User-ID` header.
+- Not yet done: token refresh/revocation, login rate limiting, HTTPS termination (put a TLS proxy in front of port 4200 in production). See FEATURES.md.
 
-### Backend Testing
-```bash
-cd backend
-go test ./...         # Run all tests
-```
+## Troubleshooting
 
-### Integration Testing
-```bash
-# Start services and run integration tests
-docker-compose -f docker-compose.test.yml up --abort-on-container-exit
-```
+- **AI says the model is unavailable**: `docker compose logs ai-service`. "requires more system memory" means the model doesn't fit Docker's memory (switch to `llama3.2:3b` or give Docker more RAM). "model not found" means it isn't pulled: `./scripts/setup-ollama.sh`.
+- **Maps show no pins**: geocoding goes through the gateway to OpenStreetMap Nominatim and needs internet access; check `docker compose logs gateway-service`.
+- **No welcome email**: check the `SMTP_*` settings and `docker compose logs user-service`.
+- **A service keeps restarting**: `docker compose ps` and `docker compose logs <service>`; MongoDB must be healthy first.
 
-## 🚀 Deployment
+## License
 
-### Production Build
-```bash
-# Build all services
-docker-compose -f docker-compose.prod.yml build
-
-# Deploy
-docker-compose -f docker-compose.prod.yml up -d
-```
-
-### Environment Variables
-Key environment variables for production:
-- `GIN_MODE=release`
-- `MONGODB_URI=mongodb://production-server:27017`
-- `RABBITMQ_URI=amqp://user:pass@production-rabbitmq:5672/`
-- `JWT_SECRET=secure-production-secret`
-- `OPENTRIPMAP_URL=http://opentripmap:5000`
-- `OVERPASS_URL=http://overpass:80/api/interpreter`
-- `OPENROUTESERVICE_URL=http://openrouteservice:8080`
-- `OLLAMA_URL=http://ollama:11434`
-
-## 🔐 Security
-
-- JWT-based authentication
-- CORS configuration  
-- Input validation and sanitization
-- Local data processing (enhanced privacy)
-- No external API dependencies for core functionality
-- Self-hosted LLM (no data sent to third parties)
-- Rate limiting (planned)
-- HTTPS in production (planned)
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🆘 Troubleshooting
-
-### Common Issues
-
-**Services not starting:**
-- Ensure Docker is running
-- Check port availability  
-- Review logs: `docker-compose logs -f [service-name]`
-- Check service status: `docker-compose ps`
-
-**Self-hosted APIs not responding:**
-- OpenTripMap may need time to initialize on first startup
-- OpenRouteService builds routing graphs (15-30 minutes first time)
-- Overpass API downloads OSM data on initialization
-- Check individual service logs for details
-
-**LLM/Ollama issues:**
-- Models need to be downloaded: `docker-compose exec ollama ollama pull llama3.1:8b`
-- Check available models: `curl http://localhost:11434/api/tags`
-- Ensure sufficient RAM (8GB+ recommended)
-- GPU support improves performance but not required
-
-**Database connection issues:**
-- Verify MongoDB is running: `docker-compose ps mongodb`
-- Check connection string in `.env`
-
-**API keys not working:**
-- Most functionality works without external API keys
-- Google Maps is optional (can use OpenStreetMap)
-- Restart services after updating environment variables
-
-**Frontend build issues:**
-- Use `--legacy-peer-deps` flag with npm
-- Clear node_modules and reinstall
-- Bootstrap 5 provides complete UI styling
-
-**Performance issues:**
-- Allocate more RAM to Docker (8GB+ recommended)
-- Consider SSD storage for database and models
-- GPU acceleration helps with LLM performance
-
-### Getting Help
-- Check the logs: `docker-compose logs -f`
-- Check service status: `docker-compose ps`
-- Review self-hosted API docs: `SELF_HOSTED_APIS.md`
-- Check migration guide: `BACKEND_MIGRATION.md`
-- Open an issue on GitHub
-- Review the troubleshooting section above
-
-## 📚 Additional Documentation
-
-- **[SELF_HOSTED_APIS.md](SELF_HOSTED_APIS.md)** - Complete guide to self-hosted API setup and usage
-- **[BACKEND_MIGRATION.md](BACKEND_MIGRATION.md)** - Code examples for migrating from commercial APIs
-
----
-
-Built with ❤️ for solo travelers around the world 🌍  
-**100% Self-Hosted • Privacy-First • Cost-Free** 🔒
+No license has been chosen yet.

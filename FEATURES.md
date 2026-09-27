@@ -1,167 +1,126 @@
 # Feature Tracker
 
-Status of every feature in the Solo Travellers platform, based on a code audit (last updated 2026-09-26).
+Status of every feature in the Solo Travellers platform (last updated 2026-09-27, MVP pass).
 Keep this file up to date as work lands.
 
-**Legend:** ✅ implemented and wired end to end · 🟡 partial, mocked, or not wired up · ❌ missing
+**Legend:** ✅ implemented and wired end to end · 🟡 partial or limited · ❌ missing
 
 ## Summary
 
-The request path now works end to end: the Angular app signs users in, the gateway validates the JWT and proxies to the user, trip, booking and AI services over HTTP, and those services use their real service layers against MongoDB. Trips, destination discovery, bookings and AI itineraries return real data.
+The MVP user journey works end to end: register → sign in → dashboard → plan a trip with AI (or by hand) → save it → view, edit, add or remove itinerary items, record reservations, see it on a map → mark it completed, cancel or delete it. Discover pre-fills the planner, the AI chat is available on every signed-in page, and the profile can be edited.
 
-That path was exercised against a real MongoDB (registration, login, JWT enforcement, trip CRUD and ownership, discovery filters, bookings, CORS, a concurrent-registration race, and itinerary generation against a stubbed Ollama). The core Docker Compose stack has also been built, started and verified through the gateway by `scripts/init.sh`. **Not yet exercised:** `--full` (Overpass, OpenRouteService, Open WebUI), a real chat or itinerary from `llama3.1:8b`, and the UI in a browser (the app builds, but was not clicked through).
-
-What's still mock or missing: the map data, the dashboard cards, hotel/restaurant search results, external travel APIs, booking UI, AI chat UI, and CI.
+**How it was verified:** a scripted end-to-end run against the real Docker stack, going through the frontend's nginx exactly as the browser does (31 checks: auth, validation messages, profile and password, trip CRUD with itinerary, status changes, ownership, reservations, live geocoding). Go and Python unit tests pass. The Angular app compiles with no errors. **Not verified:** clicking through the UI in a browser, and itinerary quality from the default `llama3.2:3b` model at scale.
 
 ## Open issues
 
 | # | Issue | Where |
 |---|-------|-------|
-| 1 | **Docker/config drift.** `config/ors/` was deleted but is still mounted by `docker-compose.yml`, and OpenRouteService has no `.pbf` source file. `map-service` is missing from compose, and its Dockerfile copies a `.env` that isn't in the repo. `health-check.sh` and the README list different ports from compose, and the README still describes the old RabbitMQ flow. | `docker-compose.yml`, `scripts/`, `README.md` |
-| 2 | **Session hardening.** Tokens last 24 hours with no refresh or revocation and are kept in `localStorage`. Minimum password length is 6. There is no rate limiting on login. | `shared/auth`, frontend `AuthService` |
-| 3 | **Internal services trust `X-User-ID`.** They are bound to localhost in compose so only the gateway is reachable from the network, but in production they should not be published at all. | `docker-compose.yml` |
-| 4 | **RabbitMQ is off the request path.** Only the AI service's `ai_queue` consumer and the `rabbitmq-service` monitor still use it, and nothing publishes to `ai_queue`. Either use it for real async work (emails, notifications) or remove it. | AI service, `rabbitmq-service` |
-| 5 | **Map data is still mock.** The gateway's `/map/*` routes return hardcoded Paris/Tokyo/New York data, and the map component falls back to more mock data. | gateway, `map.component.ts` |
+| 1 | **Session hardening.** Tokens last 24 hours with no refresh or revocation and are kept in `localStorage`. No rate limiting on login. (Minimum password length is now 8.) | `shared/auth`, frontend `AuthService` |
+| 2 | **Internal services trust `X-User-ID`.** Their ports are bound to localhost in compose; in production do not publish them at all. | `docker-compose.yml` |
+| 3 | **AI model size vs Docker memory.** `llama3.1:8b` needs ~6 GB free inside Docker; Docker Desktop's default VM (~6 GB total) can't load it, so the default is now `llama3.2:3b`. Raise Docker's memory to use the larger model (README → AI model). | `.env`, `OLLAMA_MODEL` |
+| 4 | **Geocoding uses the public Nominatim server** (1 request/second, cached in the gateway and the browser). Fine for an MVP; self-host Nominatim or use a provider before real traffic. | gateway `geocode` package |
+| 5 | **Deleting an account leaves its trips and reservations** in MongoDB. There is no delete-account button in the UI for that reason. | user, trip, booking services |
+| 6 | **RabbitMQ is off the request path.** Only the queue monitor and the unused `ai_queue` consumer touch it. Use it for real async work (emails, notifications) or remove it. | AI service, `rabbitmq-service` |
+| 7 | **No HTTPS.** Put a TLS-terminating proxy in front of the frontend (port 4200) in production. | deployment |
 
-Resolved in this round: message-contract mismatch, no response path, unused service layers, compile errors, unenforced authentication, and silent mock fallbacks in the main pages.
+Resolved in the MVP pass: hardcoded AI itinerary panel, AI plans could not be saved, planner ignored date range length, manual planner title overwrote the destination, fake chat modal, mock dashboard/profile/map data, missing trip list/detail/edit/delete UI, missing reservations UI, no profile editing, Docker/config drift (ORS mount, extras pulled in by core services, `health-check.sh` ports, `setup-ollama.sh` container name, MailHog not started by `init.sh`), raw validator errors shown to users, profile fields and trip description/budget that could not be cleared, wrong-password returning 500, AI fallback answers labelled as model answers, committed Go binaries.
 
 ## Frontend (Angular 19)
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| Routing: home, login, dashboard, trips, discover, profile | ✅ | Dashboard, trips and profile are behind an auth guard; discover is public |
-| Login / register page | ✅ | Registering signs the user in; errors (401, 409, network) show a message |
-| JWT HTTP interceptor | ✅ | Adds the token; on 401 logs out and returns to `/login?returnUrl=…` |
-| Route guards | ✅ | |
-| Navbar with signed-in user and logout | ✅ | |
-| API mappers (snake_case and envelopes to UI models) | ✅ | `core/mappers.ts` |
-| Home / landing page | ✅ | |
-| Discover destinations | ✅ | Real data from the API with category, budget and region filters; shows an error banner on failure |
-| Trip planner (AI itinerary) | ✅ | Calls the AI service; shows the server's error (e.g. model unavailable) |
-| Trip planner (manual save) | 🟡 | Saves a trip through the API; the planner extras go into `metadata`; nothing displays the saved trip afterwards |
-| Profile page | 🟡 | Loads the real profile and trips; no edit form; stats are always 0 (nothing updates them) |
-| Dashboard page | 🟡 | Greeting and stats are real; the "upcoming trips" and "travel buddies" cards are hardcoded |
-| Trips page | 🟡 | Only hosts the trip planner; no list of saved trips |
-| Interactive map (Leaflet) | 🟡 | Renders; data is mock (issue 5) |
-| Trips CRUD UI (list, view, edit, delete) | ❌ | `TripService` methods exist |
-| Booking UI (hotels, restaurants) | ❌ | `BookingService` still uses request shapes the API doesn't accept; needs rework alongside the UI |
-| AI chat UI | ❌ | `AiService.chat` only |
-| Social: connect with other travellers | ❌ | Advertised in the README, nothing built |
-| Mock fallbacks | 🟡 | Removed from the main pages; sample data is available behind `environment.useMockData` (default off). The map component still falls back to mock data |
-| Unit tests | 🟡 | Default `*.spec.ts` scaffolds only; specs type-check, Karma was not run |
-| Google Maps integration | ❌ | Packages installed, Leaflet is used instead |
+| Routing and guards | ✅ | `/`, `/login`, `/discover` public; `/dashboard`, `/trips`, `/trips/new`, `/trips/:id`, `/profile` signed-in only; page titles set |
+| Login / register | ✅ | Register then sign in; readable error messages |
+| JWT interceptor | ✅ | On 401 signs out and returns to `/login?returnUrl=…` |
+| Dashboard | ✅ | Real stats from trips, next-trip countdown, upcoming trips, destination ideas, quick actions |
+| Trips list | ✅ | Status filters, cards, map of all trips, empty state |
+| Trip detail | ✅ | Edit details, mark completed / cancel / reopen, delete, itinerary by day (add/remove), reservations, budget vs planned spend, map of stops, AI recommendations and manual-planner notes |
+| AI trip planner | ✅ | Real itinerary with times, costs, tips; regenerate; save → trip page; duration follows the chosen dates (max 14 days) |
+| Manual trip planner | ✅ | Title, dates, budget, routes, stays, restaurants, activities; saves and opens the trip |
+| AI chat | ✅ | Floating panel on every signed-in page; sends recent turns as context; says when the model is offline |
+| Discover | ✅ | Filters; "Plan a trip" pre-fills the planner |
+| Profile | ✅ | View and edit bio, home base, photo link, travel style, budget, interests; change password; trips and travel map |
+| Maps (Leaflet + OSM) | ✅ | Real geocoded points; popups built without HTML injection |
+| Photo upload | ❌ | Profile photo is a link |
+| Social: meeting other travellers | ❌ | Not built; the UI no longer advertises it |
+| Unit tests | 🟡 | Default spec scaffolds only |
 
 ## Gateway service (Go, :8080)
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| `/health` | ✅ | |
-| JWT authentication | ✅ | Validates the token, then sets `X-User-ID`; client-supplied `X-User-ID` and `Authorization` never reach the services |
-| Reverse proxy to user, trip, booking and AI services | ✅ | Returns 502 JSON when a service is down; upstream CORS headers are stripped |
-| CORS | ✅ | Honours `CORS_ALLOWED_ORIGINS`; allows `Content-Type` and `Authorization` |
-| Public routes | ✅ | Only register, login and `/discover/*` |
-| Fails fast without `JWT_SECRET` | ✅ | Requires 16+ characters |
-| Tests | ✅ | Routing, auth gating, header spoofing, path rewriting, proxy behaviour |
-| Map routes | 🟡 | Mock data (issue 5); per-user routes require a token |
-| Rate limiting | ❌ | Listed as planned in the README |
-| HTTPS | ❌ | Listed as planned in the README |
+| JWT auth, reverse proxy, CORS | ✅ | Client-supplied `X-User-ID` is never forwarded |
+| Geocoding (`/map/geocode`) | ✅ | Nominatim, cached, throttled to 1 req/s, sign-in required; tests included |
+| Map config (`/map/config`) | ✅ | Static tile settings |
+| Rate limiting, HTTPS | ❌ | See open issues |
 
 ## User service (Go, :8081)
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| `/health` | ✅ | |
-| Register / login with bcrypt and JWT | ✅ | Emails are case-insensitive; duplicates give 409; unique indexes prevent races |
-| Profile get, update, delete | ✅ | Update supports name, bio, location, avatar and preferences |
-| Password change, user search | ✅ | Routes exist (`/users/password`, `/users/search`); no UI |
-| User stats (trips, countries, miles) | ❌ | Field exists, never updated |
+| Register / login, bcrypt, JWT | ✅ | 8-character minimum; duplicate email → 409 |
+| Profile get / update | ✅ | Bio, location and avatar can be cleared |
+| Password change | ✅ | Wrong current password → 400 |
+| Welcome email | ✅ | SMTP (Brevo, MailHog, or log only); never blocks registration |
 | Email verification / password reset | ❌ | |
-| Token refresh / logout on the server | ❌ | See issue 2 |
+| Server-side stats | ❌ | The UI computes stats from trips instead |
 
 ## Trip service (Go, :8082)
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| `/health` | ✅ | |
-| Trip CRUD, itinerary items, search, stats | ✅ | Ownership enforced; errors map to 400/403/404 |
-| Destination discovery (list, search with filters, places by city) | ✅ | Backed by MongoDB, seeded on first start with 12 destinations and 12 places |
-| Trip sharing / joining other travellers' trips | ❌ | |
-| More destinations and places | ❌ | Seed data is a starter set; there's no admin or import path |
+| Trip CRUD, ownership | ✅ | Create accepts a full itinerary; update validates dates; statuses planning / confirmed / completed / cancelled |
+| Itinerary items | ✅ | Add (time optional) / remove |
+| Search, stats | ✅ | |
+| Destination discovery | ✅ | Seeded with 12 destinations and 12 places |
+| Sharing trips with other travellers | ❌ | |
 
 ## Booking service (Go, :8083)
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| `/health` | ✅ | |
-| Book hotel / restaurant, list, get, confirm, cancel, stats | ✅ | Persisted; ownership enforced |
-| Hotel / restaurant search | 🟡 | Returns "Sample Hotel" / "Sample Restaurant" |
-| OpenTripMap integration (hotels, POIs) | ❌ | The `opentripmap` container is an nginx proxy to the commercial API and needs an API key |
-| Overpass integration (restaurants) | ❌ | Container runs (Monaco extract only); never called |
-| Payments | ❌ | |
+| Reservations (hotel, restaurant) | ✅ | Records bookings the traveller made elsewhere: name, address, dates, guests, cost, confirmation number; pending → confirmed → cancelled |
+| Hotel / restaurant search | 🟡 | Endpoints return sample data and are not used by the UI |
+| Booking through a provider, payments | ❌ | |
 
 ## AI service (Python/Flask + Ollama, :8084)
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| `/health` | ✅ | |
-| `/generate-itinerary` | ✅ | Ollama JSON mode, validated into the frontend's shape, one retry; 503 if the model is down, 502 if its output is unusable |
-| `/get-recommendations` | ✅ | Same approach |
-| `/chat` | ✅ | Falls back to canned answers when Ollama is down, flagged with `"source": "fallback"` |
-| Chat, itinerary and recommendation history saved to MongoDB | ✅ | Best effort; never fails the request |
-| Recovers when Ollama starts after the service | ✅ | |
-| Tests | ✅ | 26 unit tests with stubbed Ollama and Mongo (`tests/`) |
-| Quality against a real model | 🟡 | Not yet run against `llama3.1:8b`; expect to tune the prompt |
-| `optimize_trip` and preference analysis | 🟡 | Only reachable through the unused `ai_queue` consumer |
-| OpenRouteService routing (`get-route-info`) | ❌ | Configured in compose, not called; the gateway route returns 404 |
+| `/generate-itinerary`, `/get-recommendations`, `/chat` | ✅ | JSON-mode prompts, validated output, one retry; 503 when the model can't run, 502 when its output is unusable |
+| Honest fallbacks | ✅ | Canned chat answers are flagged `"source": "fallback"` |
+| Configurable model | ✅ | `OLLAMA_MODEL`, default `llama3.2:3b` |
+| Concurrency | ✅ | gunicorn threaded workers so chat isn't stuck behind a long itinerary |
+| Tests | ✅ | 27 unit tests with stubbed Ollama and Mongo |
 | Streaming responses | ❌ | |
-| `openai_client.py` | 🟡 | Legacy leftover; only `test_service.py` uses it |
+| OpenRouteService routing | ❌ | |
 
-## Map service (Go, :8085 default)
-
-| Feature | Status | Notes |
-|---------|:------:|-------|
-| Map config, geocoding (Nominatim), trip map data, user overview | 🟡 | Code exists with hardcoded Paris/Tokyo/New York trips |
-| Docker Compose entry | ❌ | Not in `docker-compose.yml`; its port clashes with rabbitmq-service (also 8085) |
-| Gateway proxy | ❌ | |
-
-## RabbitMQ service (Go, :8085)
+## Map service and RabbitMQ service
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| `/health`, `/queues`, `/metrics`, purge queue | ✅ | Queue monitoring; see issue 4 |
+| `map-service` | ❌ | Superseded by the gateway's geocoding; not in compose. Candidate for deletion. |
+| `rabbitmq-service` | ✅ | Queue monitoring only (open issue 6) |
 
 ## Infrastructure and tooling
 
 | Feature | Status | Notes |
 |---------|:------:|-------|
-| Docker Compose stack | 🟡 | Core stack builds, starts and passes the gateway smoke test. `--full` is untested and ORS is misconfigured (issue 1) |
-| Per-service Dockerfiles | ✅ | Multi-stage builds; Go builds use cache mounts and no `-a` (that flag caused OOM-killed builds); `.dockerignore` files keep `node_modules` out of the build context |
-| `.env.example` | ✅ | `JWT_SECRET` is required; compose refuses to start without it |
-| Project init script (`scripts/init.sh`) | ✅ | Generates `JWT_SECRET`, builds before starting, pulls the model while building, then verifies gateway → trip/user service → MongoDB. About 45 s on a warm build cache, 6 s when already up. Default is the lean stack; `--full` adds the unused extras |
-| Health check script (`scripts/health-check.sh`) | 🟡 | Wrong OpenTripMap and ORS ports; expects a container prefix |
-| Ollama model setup (`scripts/setup-ollama.sh`) | 🟡 | Hardcodes container name `solo-travellers-ollama-1`; `init.sh` covers this |
-| Go tests | 🟡 | Shared auth, gateway routing and proxy only. User, trip and booking services need a MongoDB for tests (none yet) |
-| CI/CD | ❌ | |
-| Integration tests in the repo | ❌ | The end-to-end run was done by hand; it should become an automated test (compose or a MongoDB test container) |
-| Production compose and secrets handling | ❌ | README references a missing `docker-compose.prod.yml` |
-| LICENSE file | ❌ | README links to one that doesn't exist |
-| Docs referenced by README (`SELF_HOSTED_APIS.md`, `BACKEND_MIGRATION.md`) | ❌ | Deleted in commit `b613b38` |
+| Docker Compose | ✅ | `docker compose up -d` starts only the core stack; heavy extras are behind `--profile extras` |
+| `scripts/init.sh` | ✅ | Creates `.env`, builds, starts, pulls `OLLAMA_MODEL`, verifies |
+| `scripts/health-check.sh` | ✅ | Correct ports; extras reported as optional |
+| `scripts/setup-ollama.sh` | ✅ | Uses `docker compose exec`; pulls `OLLAMA_MODEL` by default |
+| Same-origin production frontend | ✅ | nginx proxies `/api/` to the gateway with a 10-minute read timeout |
+| Go tests | 🟡 | Shared auth, validation, gateway routing, proxy and geocoding. User, trip and booking services need MongoDB-backed tests |
+| End-to-end test | ✅ | `scripts/e2e-test.sh` (31 checks) against a running stack |
+| CI | ❌ | Run the Go, Python and end-to-end tests on every push |
+| Production secrets handling, HTTPS | ❌ | |
+| LICENSE | ❌ | No license chosen |
 
-## Suggested order of work
+## Suggested next steps
 
-Done:
-
-1. ~~Fix the two compile errors and delete the duplicate `booking-service/api/controller`.~~
-2. ~~Pick one message contract and one way to return results~~ (direct HTTP through the gateway).
-3. ~~Make each `cmd/main.go` use its own `services` package.~~
-4. ~~Issue and validate JWTs in the gateway; stop trusting `X-User-ID`.~~
-5. ~~Replace the gateway mocks for trips, discovery and AI with real calls.~~
-6. ~~Remove the frontend mock fallbacks; add login and register screens, an HTTP interceptor and route guards.~~ (Map component fallbacks remain.)
-
-Next:
-
-7. Build the missing UI: trips list/detail/edit/delete, bookings, AI chat, profile editing.
-8. Fix the Docker/config drift (issue 1), add `map-service` to compose and proxy it, then decide RabbitMQ's role (issue 4). Start the full stack once and run `scripts/health-check.sh`.
-9. Turn the manual end-to-end run into automated integration tests, add tests for the user, trip and booking services, and add CI.
-10. Real hotel and restaurant search (OpenTripMap / Overpass) and a real route-info endpoint (OpenRouteService).
-11. Session hardening (issue 2): shorter tokens with refresh, login rate limiting.
+1. Click through the whole journey in a browser and fix anything visual.
+2. Run `scripts/e2e-test.sh`, the Go tests and the Python tests in CI.
+3. Session hardening (open issue 1) and HTTPS before exposing it publicly.
+4. Real hotel and restaurant search (OpenTripMap / Overpass) feeding the reservations UI.
+5. Social features: share a trip, find travellers going to the same place.
